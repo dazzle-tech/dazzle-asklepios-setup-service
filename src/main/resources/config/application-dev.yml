@@ -55,6 +55,8 @@ setup:
   #   allowed-headers: "*"
   #   allow-credentials: true
   #   max-age: 1800
+  portal:
+    secret: ${PATIENT_PORTAL_SECRET:dev-patient-portal-secret}
   security:
     authentication:
       jwt:

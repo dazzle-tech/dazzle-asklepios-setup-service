@@ -7,6 +7,7 @@ import com.dazzle.asklepios.domain.enumeration.MedFrequency;
 import com.dazzle.asklepios.domain.enumeration.MedRoa;
 import com.dazzle.asklepios.domain.enumeration.UOM;
 import com.dazzle.asklepios.repository.PrescriptionInstructionRepository;
+import com.dazzle.asklepios.repository.PrescriptionInstructionSpecifications;
 import com.dazzle.asklepios.web.rest.errors.BadRequestAlertException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +55,12 @@ public class PrescriptionInstructionService {
         return repository.findAll(pageable);
     }
 
+    /** List with optional filters combined with AND; nulls are ignored. */
+    @Transactional(readOnly = true)
+    public Page<PrescriptionInstruction> findAll(AgeGroupType category, BigDecimal dose, UOM unit, MedRoa rout, MedFrequency frequency, Pageable pageable) {
+        return repository.findAll(PrescriptionInstructionSpecifications.search(category, dose, unit, rout, frequency), pageable);
+    }
+
     @Transactional(readOnly = true)
     public Page<PrescriptionInstruction> findByCategory(AgeGroupType category, Pageable pageable) {
         LOG.debug("List PrescriptionInstructions by category='{}' page={}", category, pageable);
@@ -64,6 +71,12 @@ public class PrescriptionInstructionService {
     public Page<PrescriptionInstruction> findByUnit(UOM unit, Pageable pageable) {
         LOG.debug("List PrescriptionInstructions by unit='{}' page={}", unit, pageable);
         return repository.findByUnit(unit, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PrescriptionInstruction> findByDose(BigDecimal dose, Pageable pageable) {
+        LOG.debug("List PrescriptionInstructions by dose={} page={}", dose, pageable);
+        return repository.findByDose(dose, pageable);
     }
 
     @Transactional(readOnly = true)

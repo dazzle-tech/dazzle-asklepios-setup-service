@@ -1,12 +1,17 @@
 package com.dazzle.asklepios.service;
 
+import com.dazzle.asklepios.domain.Country;
+import com.dazzle.asklepios.domain.CountryDistrict;
 import com.dazzle.asklepios.domain.Department;
 import com.dazzle.asklepios.domain.DuplicationCandidate;
 import com.dazzle.asklepios.domain.Facility;
 import com.dazzle.asklepios.domain.enumeration.DayOfWeek;
+import com.dazzle.asklepios.repository.CountryDistrictRepository;
+import com.dazzle.asklepios.repository.CountryRepository;
 import com.dazzle.asklepios.repository.DepartmentsRepository;
 import com.dazzle.asklepios.repository.DuplicationCandidateRepository;
 import com.dazzle.asklepios.repository.FacilityRepository;
+import com.dazzle.asklepios.repository.FacilitySpecifications;
 import com.dazzle.asklepios.service.dto.workingDay.WorkingDayJson;
 import com.dazzle.asklepios.web.rest.errors.BadRequestAlertException;
 import com.dazzle.asklepios.web.rest.vm.facility.FacilityCreateVM;
@@ -35,14 +40,20 @@ public class FacilityService {
     private final FacilityRepository facilityRepository;
     private final DuplicationCandidateRepository duplicationCandidateRepository;
     private final DepartmentsRepository departmentsRepository;
+    private final CountryRepository countryRepository;
+    private final CountryDistrictRepository countryDistrictRepository;
 
     public FacilityService(
             FacilityRepository facilityRepository,
             DuplicationCandidateRepository duplicationCandidateRepository,
-            DepartmentsRepository departmentsRepository) {
+            DepartmentsRepository departmentsRepository,
+            CountryRepository countryRepository,
+            CountryDistrictRepository countryDistrictRepository) {
         this.facilityRepository = facilityRepository;
         this.duplicationCandidateRepository = duplicationCandidateRepository;
         this.departmentsRepository = departmentsRepository;
+        this.countryRepository = countryRepository;
+        this.countryDistrictRepository = countryDistrictRepository;
     }
 
     public FacilityResponseVM create(FacilityCreateVM vm) {
@@ -66,19 +77,25 @@ public class FacilityService {
         facility.setDefaultLabDepartment(defaultLabDepartment);
         Department defaultRadDepartment = vm.defaultRadDepartmentId()!=null? getDepartment(vm.defaultRadDepartmentId()):null;
         facility.setDefaultRadDepartment(defaultRadDepartment);
-
+        facility.setApprovingDiagnosticTestSettlePayment(vm.approvingDiagnosticTestSettlePayment());
+        facility.setCountry(resolveCountry(vm.countryId()));
+        facility.setDistrict(resolveDistrict(vm.districtId(), vm.countryId()));
+        facility.setStreetAddress(vm.streetAddress());
+        facility.setPostalCode(vm.postalCode());
+        facility.setDefaultPhoneCountry(normalizePhoneCountry(vm.defaultPhoneCountry()));
         Facility saved = facilityRepository.save(facility);
         return FacilityResponseVM.ofEntity(saved);
 
     }
 
-    public Optional<Facility> update(Long id, FacilityUpdateVM vm) {
+    public Optional<FacilityResponseVM> update(Long id, FacilityUpdateVM vm) {
         LOG.debug("Request to update Facility id={} with {}", id, vm);
         try {
             return facilityRepository.findById(id).map(existing -> {
                 if (vm.name() != null) existing.setName(vm.name());
                 if (vm.type() != null) existing.setType(vm.type());
                 if (vm.code() != null) existing.setCode(vm.code());
+                existing.setApprovingDiagnosticTestSettlePayment(vm.approvingDiagnosticTestSettlePayment());
                 if (vm.emailAddress() != null) existing.setEmailAddress(vm.emailAddress());
                 if (vm.registrationDate() != null) existing.setRegistrationDate(vm.registrationDate());
                 if (vm.phone1() != null) existing.setPhone1(vm.phone1());
@@ -102,6 +119,7 @@ public class FacilityService {
                     existing.setWorkingDays(vm.workingDays());
                 }
 
+
                 if (vm.defaultLabDepartmentId() != null) {
                     Department defaultLabDepartment = getDepartment(vm.defaultLabDepartmentId());
                     existing.setDefaultLabDepartment(defaultLabDepartment);
@@ -117,9 +135,15 @@ public class FacilityService {
                     existing.setDefaultRadDepartment(null);
                 }
 
+                existing.setCountry(resolveCountry(vm.countryId()));
+                existing.setDistrict(resolveDistrict(vm.districtId(), vm.countryId()));
+                existing.setStreetAddress(vm.streetAddress());
+                existing.setPostalCode(vm.postalCode());
+                existing.setDefaultPhoneCountry(normalizePhoneCountry(vm.defaultPhoneCountry()));
+
                 Facility updated = facilityRepository.save(existing);
                 LOG.debug("Facility updated successfully: {}", updated);
-                return updated;
+                return FacilityResponseVM.ofEntity(updated);
             });
         } catch (DataIntegrityViolationException | JpaSystemException constraintException) {
             throw handleConstraintViolation(constraintException);
@@ -130,6 +154,21 @@ public class FacilityService {
     public List<FacilityResponseVM> findAll() {
         LOG.debug("Request to get all Facilities");
         return facilityRepository.findAll()
+                .stream()
+                .map(FacilityResponseVM::ofEntity)
+                .collect(Collectors.toList());
+    }
+
+    /** Facilities with optional filters combined with AND; nulls and blanks are ignored. */
+    @Transactional(readOnly = true)
+    public List<FacilityResponseVM> search(
+            String code,
+            String name,
+            com.dazzle.asklepios.domain.enumeration.FacilityType type,
+            String emailAddress,
+            Boolean isActive
+    ) {
+        return facilityRepository.findAll(FacilitySpecifications.search(code, name, type, emailAddress, isActive))
                 .stream()
                 .map(FacilityResponseVM::ofEntity)
                 .collect(Collectors.toList());
@@ -230,5 +269,54 @@ public class FacilityService {
     private Department getDepartment(Long departmentId) {
         return departmentsRepository.findById(departmentId)
                 .orElseThrow(() -> new BadRequestAlertException("department.notfound", "Facility", "Department not found: " + departmentId));
+    }
+
+    private String normalizePhoneCountry(String phoneCountry) {
+        if (phoneCountry == null || phoneCountry.isBlank()) {
+            return null;
+        }
+        String normalized = phoneCountry.trim().toLowerCase();
+        if (!normalized.matches("[a-z]{2}")) {
+            throw new BadRequestAlertException(
+                    "facility.invalidPhoneCountry",
+                    "Facility",
+                    "Default phone country must be a two-letter country code"
+            );
+        }
+        return normalized;
+    }
+
+    private Country resolveCountry(Long countryId) {
+        if (countryId == null) {
+            return null;
+        }
+        return countryRepository.findById(countryId)
+                .orElseThrow(() -> new BadRequestAlertException(
+                        "country.notfound",
+                        "Facility",
+                        "Country not found: " + countryId
+                ));
+    }
+
+    private CountryDistrict resolveDistrict(Long districtId, Long countryId) {
+        if (districtId == null) {
+            return null;
+        }
+        CountryDistrict district = countryDistrictRepository.findById(districtId)
+                .orElseThrow(() -> new BadRequestAlertException(
+                        "district.notfound",
+                        "Facility",
+                        "City/District not found: " + districtId
+                ));
+        if (countryId != null
+                && district.getCountry() != null
+                && !countryId.equals(district.getCountry().getId())) {
+            throw new BadRequestAlertException(
+                    "district.countryMismatch",
+                    "Facility",
+                    "Selected city/district does not belong to the selected country"
+            );
+        }
+        return district;
     }
 }

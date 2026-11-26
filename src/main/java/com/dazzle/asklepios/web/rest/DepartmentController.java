@@ -7,6 +7,7 @@ import com.dazzle.asklepios.domain.enumeration.EncounterType;
 import com.dazzle.asklepios.service.DepartmentService;
 import com.dazzle.asklepios.web.rest.Helper.PaginationUtil;
 import com.dazzle.asklepios.web.rest.vm.department.DepartmentCreateVM;
+import com.dazzle.asklepios.web.rest.vm.department.DepartmentPublicOptionVM;
 import com.dazzle.asklepios.web.rest.vm.department.DepartmentResponseVM;
 import com.dazzle.asklepios.web.rest.vm.department.DepartmentUpdateVM;
 import jakarta.validation.Valid;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -78,9 +81,14 @@ public class DepartmentController {
      * {@code GET /department} : Get a paginated list of all Departments.
      */
     @GetMapping("/department")
-    public ResponseEntity<List<DepartmentResponseVM>> getAllDepartments(@ParameterObject Pageable pageable) {
+    public ResponseEntity<List<DepartmentResponseVM>> getAllDepartments(
+            @RequestParam(required = false) Boolean isActive,
+            @RequestParam(required = false) Long facilityId,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) DepartmentType type,
+            @ParameterObject Pageable pageable) {
         LOG.debug("REST list Departments page={}", pageable);
-        final Page<Department> page = departmentService.findAll(pageable);
+        final Page<Department> page = departmentService.findAll(isActive, facilityId, name, type, pageable);
         LOG.debug("REST list Departments page={}", page.getContent());
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
                 ServletUriComponentsBuilder.fromCurrentRequest(), page
@@ -238,6 +246,23 @@ public class DepartmentController {
         LOG.debug("REST list active Departments by facilityId={}", facilityId);
         List<DepartmentResponseVM> departmentResponseVM= departmentService.findActiveByFacilityId(facilityId).stream().map(DepartmentResponseVM::ofEntity).toList();
         return ResponseEntity.ok(departmentResponseVM);
+    }
+
+    /**
+     * Public read-only list of active departments for a facility (id + name only).
+     * Used by unauthenticated patient-facing forms such as complaint submission.
+     */
+    @GetMapping("/department/external/active/by-facility/{facilityId:\\d+}")
+    public ResponseEntity<List<DepartmentPublicOptionVM>> getPublicActiveDepartmentsByFacility(
+            @PathVariable Long facilityId
+    ) {
+        LOG.debug("REST list public active Departments by facilityId={}", facilityId);
+        List<DepartmentPublicOptionVM> departments = departmentService
+            .findActiveByFacilityId(facilityId)
+            .stream()
+            .map(DepartmentPublicOptionVM::ofEntity)
+            .toList();
+        return ResponseEntity.ok(departments);
     }
 
     @GetMapping("/department/appointable/by-type/{type}/{facilityId}")
@@ -423,6 +448,16 @@ public class DepartmentController {
 
         return ResponseEntity.ok(result);
     }
+
+    @GetMapping("/department/{departmentId}/age-allowed")
+    public ResponseEntity<Boolean> isPatientAgeAllowed(
+            @PathVariable Long departmentId,
+            @RequestParam("dateOfBirth") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateOfBirth
+    ) {
+        LOG.debug("REST check patient age eligibility departmentId={} dateOfBirth={}", departmentId, dateOfBirth);
+        return ResponseEntity.ok(departmentService.isPatientAgeAllowed(departmentId, dateOfBirth));
+    }
+
     /**
      * {@code GET /department/{id}} : Get a single Department by id.
      */

@@ -61,12 +61,17 @@ public class PayorController {
             @RequestParam(required = false) PayorCategory category,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String code,
+            @RequestParam(required = false) String nphiesId,
+            @RequestParam(required = false) Boolean isWaseelEnabled,
+            @RequestParam(required = false) Boolean isActive,
             @ParameterObject Pageable pageable
     ) {
-        LOG.debug("REST search Payors category={}, name={}, code={}, page={}",
-                category, name, code, pageable);
+        LOG.debug("REST search Payors category={}, name={}, code={}, nphiesId={}, isWaseelEnabled={}, isActive={}, page={}",
+                category, name, code, nphiesId, isWaseelEnabled, isActive, pageable);
 
-        Page<Payor> page = service.search(category, name, code, pageable);
+        Page<Payor> page = service.search(
+                category, name, code, nphiesId, isWaseelEnabled, isActive, pageable
+        );
 
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
                 ServletUriComponentsBuilder.fromCurrentRequest(),
@@ -112,5 +117,20 @@ public class PayorController {
                 headers,
                 HttpStatus.OK
         );
+    }
+
+    @GetMapping("/payor/cchi/by-nphies/{nphiesId}")
+    public ResponseEntity<PayorResponseVM> getByNphiesId(@PathVariable String nphiesId) {
+        return service.findByNphiesId(nphiesId)
+                .map(PayorResponseVM::ofEntity)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/payor/ensure-from-nphies/{nphiesId}")
+    public ResponseEntity<PayorResponseVM> ensureFromNphies(@PathVariable String nphiesId) {
+        LOG.debug("REST ensure Payor from NPHIES id={}", nphiesId);
+        Payor payor = service.ensureFromNphiesId(nphiesId);
+        return ResponseEntity.ok(PayorResponseVM.ofEntity(payor));
     }
 }

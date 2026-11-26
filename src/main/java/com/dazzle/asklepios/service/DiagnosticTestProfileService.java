@@ -31,13 +31,16 @@ public class DiagnosticTestProfileService {
 
     private final DiagnosticTestProfileRepository repository;
     private final DiagnosticTestRepository diagnosticTestRepository;
+    private final DiagnosticTestNormalRangeService normalRangeService;
 
     public DiagnosticTestProfileService(
             DiagnosticTestProfileRepository repository,
-            DiagnosticTestRepository diagnosticTestRepository
+            DiagnosticTestRepository diagnosticTestRepository,
+            DiagnosticTestNormalRangeService normalRangeService
     ) {
         this.repository = repository;
         this.diagnosticTestRepository = diagnosticTestRepository;
+        this.normalRangeService = normalRangeService;
     }
 
     public DiagnosticTestProfile create(DiagnosticTestProfile entity) {
@@ -101,7 +104,28 @@ public class DiagnosticTestProfileService {
                 entity.setIsActive(existing.getIsActive() != null ? existing.getIsActive() : true);
             }
 
+            TestResultType existingResultType = existing.getResultType();
+            TestResultType newResultType = entity.getResultType();
+            String existingListOfValueId = existing.getListOfValueId();
+            String newListOfValueId = entity.getListOfValueId();
+            boolean resultTypeChanged = !Objects.equals(existingResultType, newResultType);
+            boolean listOfValueChanged = !Objects.equals(existingListOfValueId, newListOfValueId);
+            
             DiagnosticTestProfile saved = repository.save(entity);
+
+            if (resultTypeChanged || listOfValueChanged) {
+                LOG.debug(
+                        "[TestProfile] UPDATE - profile definition changed. profileId={} resultTypeChanged={} oldResultType={} newResultType={} listOfValueChanged={} oldLovId={} newLovId={}",
+                        id,
+                        resultTypeChanged,
+                        existingResultType,
+                        newResultType,
+                        listOfValueChanged,
+                        existingListOfValueId,
+                        newListOfValueId
+                );
+                normalRangeService.deactivateAndResetByProfile(saved.getId(), saved.getResultType());
+            }
 
             LOG.info("[TestProfile] UPDATE - done. id={} testId={} isDefault={} isActive={}",
                     saved.getId(),
@@ -279,6 +303,7 @@ public class DiagnosticTestProfileService {
     // helpers
     // -------------------------
     private void validate(DiagnosticTestProfile entity) {
+
         Long testId = entity.getTest() != null ? entity.getTest().getId() : null;
 
         LOG.debug("[TestProfile] VALIDATE - start. testId={} name={} resultType={}",
@@ -286,20 +311,57 @@ public class DiagnosticTestProfileService {
 
         if (testId == null) {
             LOG.warn("[TestProfile] VALIDATE - missing testId");
-            throw new BadRequestAlertException("testId is required", "diagnosticTestProfile", "testidmissing");
+            throw new BadRequestAlertException(
+                    "testId is required",
+                    "diagnosticTestProfile",
+                    "testidmissing"
+            );
         }
+
         if (entity.getName() == null || entity.getName().isBlank()) {
             LOG.warn("[TestProfile] VALIDATE - missing name. testId={}", testId);
-            throw new BadRequestAlertException("name is required", "diagnosticTestProfile", "namemissing");
+            throw new BadRequestAlertException(
+                    "name is required",
+                    "diagnosticTestProfile",
+                    "namemissing"
+            );
         }
+
         if (entity.getResultType() == null) {
             LOG.warn("[TestProfile] VALIDATE - missing resultType. testId={}", testId);
-            throw new BadRequestAlertException("resultType is required", "diagnosticTestProfile", "resulttypemissing");
+            throw new BadRequestAlertException(
+                    "resultType is required",
+                    "diagnosticTestProfile",
+                    "resulttypemissing"
+            );
+        }
+
+        if (entity.getResultType() == TestResultType.LOV
+                && entity.getListOfValueId() == null) {
+
+            LOG.warn("[TestProfile] VALIDATE - LOV requires listOfValueId. testId={}", testId);
+
+            throw new BadRequestAlertException(
+                    "listOfValueId is required for LOV result type",
+                    "diagnosticTestProfile",
+                    "lovmissing"
+            );
+        }
+
+        if (entity.getResultType() == TestResultType.TEXT
+                && entity.getListOfValueId() != null) {
+
+            LOG.warn("[TestProfile] VALIDATE - TEXT cannot have listOfValueId. testId={}", testId);
+
+            throw new BadRequestAlertException(
+                    "listOfValueId is not allowed for TEXT result type",
+                    "diagnosticTestProfile",
+                    "invalidlov"
+            );
         }
 
         LOG.debug("[TestProfile] VALIDATE - ok. testId={}", testId);
     }
-
     public List<DiagnosticTestProfile> findAllByIds(Collection<Long> ids) {
 
         LOG.debug("Request to find DiagnosticTestProfiles by ids={}, count={}",

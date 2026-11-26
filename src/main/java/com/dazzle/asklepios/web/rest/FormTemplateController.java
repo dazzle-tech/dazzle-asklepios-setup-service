@@ -69,9 +69,11 @@ public class FormTemplateController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Long facilityId,
             @RequestParam(required = false) Long departmentId,
+            @RequestParam(required = false) String description,
             Pageable pageable
     ) {
-        Page<FormTemplateResponseVM> page = service.list(facilityId, departmentId, q, pageable);
+        // Optional filters combined with AND (q = template name contains)
+        Page<FormTemplateResponseVM> page = service.search(facilityId, departmentId, q, description, pageable);
 
         LOG.debug("REST request to list FormTemplates: facilityId={}, departmentId={}, page={}, size={}, sort={}",
                 facilityId, departmentId,

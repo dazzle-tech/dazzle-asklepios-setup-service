@@ -1,11 +1,9 @@
 package com.dazzle.asklepios.domain.enumeration;
 
-public enum TimeUnit {
-    SECONDS,
+public enum FrequencyList {
     MINUTES,
     HOURS,
     DAYS,
     WEEKS,
-    MONTHS,
-    YEARS
+    MONTHS
 }

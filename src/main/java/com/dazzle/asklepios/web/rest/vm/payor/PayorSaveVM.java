@@ -1,6 +1,5 @@
 package com.dazzle.asklepios.web.rest.vm.payor;
 
-
 import com.dazzle.asklepios.domain.enumeration.biling.PayorCategory;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -8,7 +7,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.io.Serializable;
-import java.time.LocalDate;
 
 public record PayorSaveVM(
 
@@ -23,7 +21,6 @@ public record PayorSaveVM(
         @NotNull(message = "category cannot be null")
         PayorCategory category,
 
-        // Contact
         @Size(max = 500)
         String address,
 
@@ -37,20 +34,17 @@ public record PayorSaveVM(
         @Size(max = 255)
         String contractManagerContact,
 
-        // Contract
-        LocalDate startDate,
-        LocalDate expiryDate,
-        Boolean renewable,
+        @Size(max = 100)
+        String nphiesId,
 
-        // Rules
-        Boolean allowPartialCoverage,
-        Boolean acceptCopay,
-        Boolean acceptDeductibles,
-        Boolean allowPackagePricing,
-        Boolean allowDrgBilling,
-        Boolean forcePreApproval,
+        @Size(max = 100)
+        String waseelPayerId,
+
+        @Size(max = 100)
+        String tpaNphiesId,
+
+        Boolean isWaseelEnabled,
 
         Boolean isActive
 
 ) implements Serializable {}
-

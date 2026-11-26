@@ -16,4 +16,10 @@ public interface ServiceItemsRepository extends JpaRepository<ServiceItems, Long
     List<ServiceItems> findByServiceId(Long serviceId);
 
     List<ServiceItems> findByTypeAndSourceIdAndIsActiveTrue(ServiceItemsType type, Long sourceId);
+
+    List<ServiceItems> findByTypeAndSourceIdAndSpecialtyAndIsActiveTrue(
+            ServiceItemsType type,
+            Long sourceId,
+            String specialty
+    );
 }

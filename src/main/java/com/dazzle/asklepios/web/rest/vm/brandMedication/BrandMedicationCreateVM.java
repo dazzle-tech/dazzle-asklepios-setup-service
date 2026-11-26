@@ -1,11 +1,13 @@
 package com.dazzle.asklepios.web.rest.vm.brandMedication;
 
 import com.dazzle.asklepios.domain.BrandMedication;
+import com.dazzle.asklepios.domain.enumeration.MedDistributeArea;
 import com.dazzle.asklepios.domain.enumeration.Unit;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record BrandMedicationCreateVM(
         @NotEmpty String name,
@@ -25,7 +27,16 @@ public record BrandMedicationCreateVM(
         @NotNull Long uomGroupId,
         @NotNull Long uomGroupUnitId,
         @NotNull BigDecimal price,
-        @NotEmpty String currency
+        String currency,
+        Long billingRuleId,
+        @NotNull Long facilityId,
+        @NotNull Long priceBaseUomId,
+        String registrationNumber,
+        String integrationCode,
+        String gtinCode,
+        String descriptionCode,
+        List<MedDistributeArea> medDistributeArea,
+        Boolean localMarket
 ) {
     public static BrandMedicationCreateVM ofEntity(BrandMedication entity) {
         if (entity == null) return null;
@@ -47,7 +58,18 @@ public record BrandMedicationCreateVM(
                 entity.getUomGroup()!=null? entity.getUomGroup().getId():null,
                 entity.getUomGroupUnit()!=null?entity.getUomGroupUnit().getId():null,
                 entity.getPrice(),
-                entity.getCurrency()
+                entity.getCurrency(),
+                entity.getBillingRule() != null
+                        ? entity.getBillingRule().getId()
+                        : null,
+                entity.getFacility() != null ? entity.getFacility().getId() : null,
+                entity.getPriceBaseUom() != null ? entity.getPriceBaseUom().getId() : null,
+                entity.getRegistrationNumber(),
+                entity.getIntegrationCode(),
+                entity.getGtinCode(),
+                entity.getDescriptionCode(),
+                entity.getMedDistributeArea(),
+                entity.getLocalMarket()
         );
     }
 }

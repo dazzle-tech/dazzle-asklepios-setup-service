@@ -18,6 +18,8 @@ public record DiagnosticTestCreateVM(
         String name,
         @NotBlank(message = "Code cannot be null")
         String internalCode,
+        String hl7IntegrationCode,
+        String shortName,
         Boolean ageSpecific,
         List<String> ageGroupList,
         Boolean genderSpecific,
@@ -38,5 +40,7 @@ public record DiagnosticTestCreateVM(
         TestResultType defaultProfileResultType,
         String defaultProfileResultUnit,
         String listOfValueId,
-        String modality
+        String modality,
+        Long billingRuleId,
+        Long loincCodeId
 ) implements Serializable {}

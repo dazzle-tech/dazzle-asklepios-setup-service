@@ -91,10 +91,14 @@ public class AgeGroupController {
 
     @GetMapping("/age-group")
     public ResponseEntity<List<AgeGroupResponseVM>> getAllAgeGroups(
+            @RequestParam(required = false) Long facilityId,
+            @RequestParam(required = false) AgeGroupType ageGroup,
+            @RequestParam(required = false) BigDecimal fromAge,
+            @RequestParam(required = false) BigDecimal toAge,
             @ParameterObject Pageable pageable
     ) {
-        LOG.debug("REST list ALL AgeGroups (paged, no facility filter)");
-        final Page<AgeGroup> page = ageGroupService.findAll(pageable);
+        LOG.debug("REST list ALL AgeGroups (paged, optional filters)");
+        final Page<AgeGroup> page = ageGroupService.findAll(facilityId, ageGroup, fromAge, toAge, pageable);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
                 ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return new ResponseEntity<>(
@@ -181,6 +185,17 @@ public class AgeGroupController {
             LOG.warn("Failed to delete AgeGroup id={}, not found or constraint violation", id);
             return ResponseEntity.notFound().build();
         }
+    }
+
+    @GetMapping("/age-group/is-new-born")
+    public ResponseEntity<Boolean> isNewBornByBirthDate(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate birthDate
+    ) {
+        LOG.debug("REST check isNewBorn by birthDate={}", birthDate);
+
+        return ResponseEntity.ok(
+                ageGroupService.isNewBornByBirthDate(birthDate)
+        );
     }
     @GetMapping("/age-group/by-birthdate")
     public ResponseEntity<AgeGroupResponseVM> getAgeGroupByBirthDate(

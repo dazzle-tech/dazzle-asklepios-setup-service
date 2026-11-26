@@ -3,10 +3,12 @@ package com.dazzle.asklepios.service;
 import com.dazzle.asklepios.domain.Facility;
 import com.dazzle.asklepios.domain.ServiceItems;
 import com.dazzle.asklepios.domain.ServiceSetup;
+import com.dazzle.asklepios.domain.enumeration.Currency;
 import com.dazzle.asklepios.domain.enumeration.ServiceCategory;
 import com.dazzle.asklepios.domain.enumeration.ServiceItemsType;
 import com.dazzle.asklepios.repository.ServiceItemsRepository;
 import com.dazzle.asklepios.repository.ServiceRepository;
+import com.dazzle.asklepios.repository.ServiceSetupSpecifications;
 import com.dazzle.asklepios.security.SecurityUtils;
 import com.dazzle.asklepios.web.rest.errors.BadRequestAlertException;
 import com.dazzle.asklepios.web.rest.errors.NotFoundAlertException;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -38,15 +41,18 @@ public class ServiceService {
     private final ServiceRepository serviceRepository;
     private final EntityManager entityManager;
     private final ServiceItemsRepository serviceItemsRepository;
+    private final PriceListCatalogSyncService priceListCatalogSyncService;
 
     public ServiceService(
             ServiceRepository serviceRepository,
             EntityManager entityManager,
-            ServiceItemsRepository serviceItemsRepository
+            ServiceItemsRepository serviceItemsRepository,
+            PriceListCatalogSyncService priceListCatalogSyncService
     ) {
         this.serviceRepository = serviceRepository;
         this.entityManager = entityManager;
         this.serviceItemsRepository = serviceItemsRepository;
+        this.priceListCatalogSyncService = priceListCatalogSyncService;
     }
 
 
@@ -148,11 +154,18 @@ public class ServiceService {
         if (incoming.getDefaultBufferAfterMinutes() != null) {
             existing.setDefaultBufferAfterMinutes(incoming.getDefaultBufferAfterMinutes());
         }
+        existing.setBillingRule(incoming.getBillingRule());
 
         validateAppointableRequirements(existing);
 
         try {
             ServiceSetup updated = serviceRepository.saveAndFlush(existing);
+            if (!Boolean.TRUE.equals(updated.getIsActive())) {
+                priceListCatalogSyncService.deactivateCatalogItem(
+                        com.dazzle.asklepios.domain.enumeration.PriceListItemType.SERVICE,
+                        updated.getId()
+                );
+            }
             LOG.info("Successfully updated service id={} (name='{}')", updated.getId(), updated.getName());
             return Optional.of(updated);
         } catch (DataIntegrityViolationException | JpaSystemException constraintException) {
@@ -208,31 +221,59 @@ public class ServiceService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceSetup> findByFacility(Long facilityId, Pageable pageable) {
+    public Page<ServiceSetup> findByFacility(Long facilityId, Boolean isActive, Pageable pageable) {
         LOG.debug("Fetching paged Services by facilityId={} pageable={}", facilityId, pageable);
         if (facilityId == null) {
             throw new BadRequestAlertException("Facility id is required", "service", "facility.required");
         }
-        return serviceRepository.findByFacility_Id(facilityId, pageable);
+        return isActive == null
+                ? serviceRepository.findByFacility_Id(facilityId, pageable)
+                : serviceRepository.findByFacility_IdAndIsActive(facilityId, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceSetup> findAll(Pageable pageable) {
-        LOG.debug("Fetching paged Services (no facility filter) pageable={}", pageable);
-        return serviceRepository.findAll(pageable);
+    public Page<ServiceSetup> findAll(Boolean isActive, Pageable pageable) {
+        return findAll(isActive, null, null, null, null, null, null, null, pageable);
+    }
+
+    /** Optional filters combined with AND, so the setup screen can search several columns at once. */
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findAll(
+            Boolean isActive,
+            Long facilityId,
+            ServiceCategory category,
+            String name,
+            String abbreviation,
+            String code,
+            BigDecimal price,
+            Currency currency,
+            Pageable pageable
+    ) {
+        LOG.debug(
+                "Fetching paged Services isActive={} facilityId={} category={} name={} abbreviation={} code={} price={} currency={} pageable={}",
+                isActive, facilityId, category, name, abbreviation, code, price, currency, pageable
+        );
+        return serviceRepository.findAll(
+                ServiceSetupSpecifications.search(isActive, facilityId, category, name, abbreviation, code, price, currency),
+                pageable
+        );
     }
 
 
     @Transactional(readOnly = true)
-    public Page<ServiceSetup> findByCategory(ServiceCategory category, Pageable pageable) {
+    public Page<ServiceSetup> findByCategory(ServiceCategory category, Boolean isActive, Pageable pageable) {
         LOG.debug("Fetching Services by category={} (no facility filter)", category);
-        return serviceRepository.findByCategory(category, pageable);
+        return isActive == null
+                ? serviceRepository.findByCategory(category, pageable)
+                : serviceRepository.findByCategoryAndIsActive(category, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceSetup> findByNameContainingIgnoreCase(String name, Pageable pageable) {
+    public Page<ServiceSetup> findByNameContainingIgnoreCase(String name, Boolean isActive, Pageable pageable) {
         LOG.debug("Fetching Services by name='{}' (no facility filter)", name);
-        return serviceRepository.findByNameContainingIgnoreCase(name, pageable);
+        return isActive == null
+                ? serviceRepository.findByNameContainingIgnoreCase(name, pageable)
+                : serviceRepository.findByNameContainingIgnoreCaseAndIsActive(name, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -242,10 +283,44 @@ public class ServiceService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ServiceSetup> findByCodeContainingIgnoreCase(String code, Pageable pageable) {
+    public Page<ServiceSetup> findByCodeContainingIgnoreCase(String code, Boolean isActive, Pageable pageable) {
         LOG.debug("Fetching Services by code='{}' (no facility filter)", code);
-        return serviceRepository.findByCodeContainingIgnoreCase(code, pageable);
+        return isActive == null
+                ? serviceRepository.findByCodeContainingIgnoreCase(code, pageable)
+                : serviceRepository.findByCodeContainingIgnoreCaseAndIsActive(code, isActive, pageable);
     }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findByAbbreviationContainingIgnoreCase(String abbreviation, Boolean isActive, Pageable pageable) {
+        LOG.debug("Fetching Services by abbreviation='{}' (no facility filter)", abbreviation);
+        return isActive == null
+                ? serviceRepository.findByAbbreviationContainingIgnoreCase(abbreviation, pageable)
+                : serviceRepository.findByAbbreviationContainingIgnoreCaseAndIsActive(abbreviation, isActive, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findByPrice(BigDecimal price, Boolean isActive, Pageable pageable) {
+        LOG.debug("Fetching Services by price={} (no facility filter)", price);
+        return isActive == null
+                ? serviceRepository.findByPrice(price, pageable)
+                : serviceRepository.findByPriceAndIsActive(price, isActive, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findByCurrency(Currency currency, Boolean isActive, Pageable pageable) {
+        LOG.debug("Fetching Services by currency={} (no facility filter)", currency);
+        return isActive == null
+                ? serviceRepository.findByCurrency(currency, pageable)
+                : serviceRepository.findByCurrencyAndIsActive(currency, isActive, pageable);
+    }
+
+
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findByIsActive(Boolean isActive, Pageable pageable) {
+        LOG.debug("Fetching Services by isActive={} (no facility filter)", isActive);
+        return serviceRepository.findByIsActive(isActive, pageable);
+    }
+
 
     public Optional<ServiceSetup> toggleIsActive(Long id) {
         LOG.info("Toggling isActive for Service id={}", id);
@@ -254,6 +329,12 @@ public class ServiceService {
                     entity.setIsActive(!Boolean.TRUE.equals(entity.getIsActive()));
                     entity.setLastModifiedDate(Instant.now());
                     ServiceSetup saved = serviceRepository.save(entity);
+                    if (!Boolean.TRUE.equals(saved.getIsActive())) {
+                        priceListCatalogSyncService.deactivateCatalogItem(
+                                com.dazzle.asklepios.domain.enumeration.PriceListItemType.SERVICE,
+                                saved.getId()
+                        );
+                    }
                     LOG.info("Service id={} active status changed to {}", id, saved.getIsActive());
                     return saved;
                 });
@@ -276,6 +357,50 @@ public class ServiceService {
 
         List<Long> serviceIds = items.stream()
                 .map(serviceItems -> serviceItems.getService().getId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (serviceIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        return serviceRepository.findByIdInAndIsActiveTrue(serviceIds, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ServiceSetup> findServicesByDepartmentAndSpecialty(
+            Long sourceId,
+            String specialty,
+            Pageable pageable
+    ) {
+        LOG.debug(
+                "Fetching paged active Services by department sourceId={} specialty={} pageable={}",
+                sourceId,
+                specialty,
+                pageable
+        );
+
+        if (sourceId == null) {
+            throw new BadRequestAlertException("Department sourceId is required", "service", "sourceid.required");
+        }
+        if (specialty == null || specialty.isBlank()) {
+            throw new BadRequestAlertException("Specialty is required", "service", "specialty.required");
+        }
+
+        List<ServiceItems> items =
+                serviceItemsRepository.findByTypeAndSourceIdAndSpecialtyAndIsActiveTrue(
+                        ServiceItemsType.DEPARTMENTS,
+                        sourceId,
+                        specialty.trim()
+                );
+
+        if (items == null || items.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<Long> serviceIds = items.stream()
+                .map(item -> item.getService().getId())
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();

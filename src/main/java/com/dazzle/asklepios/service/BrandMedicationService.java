@@ -3,12 +3,16 @@ package com.dazzle.asklepios.service;
 import com.dazzle.asklepios.domain.ActiveIngredients;
 import com.dazzle.asklepios.domain.BrandMedication;
 import com.dazzle.asklepios.domain.BrandMedicationActiveIngredient;
+import com.dazzle.asklepios.domain.Facility;
 import com.dazzle.asklepios.domain.MedicationCategoriesClass;
 import com.dazzle.asklepios.domain.UomGroup;
 import com.dazzle.asklepios.domain.UomGroupUnit;
+import com.dazzle.asklepios.domain.enumeration.biling.BillingItemTypes;
 import com.dazzle.asklepios.repository.ActiveIngredientsRepository;
 import com.dazzle.asklepios.repository.BrandMedicationActiveIngredientRepository;
 import com.dazzle.asklepios.repository.BrandMedicationRepository;
+import com.dazzle.asklepios.repository.BrandMedicationSpecifications;
+import com.dazzle.asklepios.repository.FacilityRepository;
 import com.dazzle.asklepios.repository.UomGroupRepository;
 import com.dazzle.asklepios.repository.UomGroupUnitRepository;
 import com.dazzle.asklepios.web.rest.errors.BadRequestAlertException;
@@ -42,14 +46,29 @@ public class BrandMedicationService {
     private final UomGroupUnitRepository uomGroupUnitRepository;
     private final ActiveIngredientsRepository activeRepository;
     private final BrandMedicationActiveIngredientRepository relRepository;
+    private final BillingRuleReferenceService billingRuleReferenceService;
+    private final PriceListCatalogSyncService priceListCatalogSyncService;
+    private final FacilityRepository facilityRepository;
 
 
-    public BrandMedicationService(BrandMedicationRepository brandMedicationRepository, UomGroupRepository uomGroupRepository, UomGroupUnitRepository uomGroupUnitRepository, ActiveIngredientsRepository activeRepository, BrandMedicationActiveIngredientRepository relRepository) {
+    public BrandMedicationService(
+            BrandMedicationRepository brandMedicationRepository,
+            UomGroupRepository uomGroupRepository,
+            UomGroupUnitRepository uomGroupUnitRepository,
+            ActiveIngredientsRepository activeRepository,
+            BrandMedicationActiveIngredientRepository relRepository,
+            BillingRuleReferenceService billingRuleReferenceService,
+            PriceListCatalogSyncService priceListCatalogSyncService,
+            FacilityRepository facilityRepository
+    ) {
         this.brandMedicationRepository = brandMedicationRepository;
         this.uomGroupRepository = uomGroupRepository;
         this.uomGroupUnitRepository = uomGroupUnitRepository;
         this.activeRepository = activeRepository;
         this.relRepository = relRepository;
+        this.billingRuleReferenceService = billingRuleReferenceService;
+        this.priceListCatalogSyncService = priceListCatalogSyncService;
+        this.facilityRepository = facilityRepository;
     }
 
     public BrandMedication create(BrandMedicationCreateVM vm) {
@@ -68,8 +87,16 @@ public class BrandMedicationService {
         if (vm.uomGroupUnitId() == null) {
             throw new BadRequestAlertException("uomGroupUnit is required", "brandMedication", "uomGroupUnitrequired");
         }
+        if (vm.facilityId() == null) {
+            throw new BadRequestAlertException("facility is required", "brandMedication", "facilityrequired");
+        }
+        if (vm.priceBaseUomId() == null) {
+            throw new BadRequestAlertException("priceBaseUom is required", "brandMedication", "priceBaseUomrequired");
+        }
         UomGroup uomGroup = getUOMGroup(vm.uomGroupId());
         UomGroupUnit uomGroupUnit=getUOMGroupUnit(vm.uomGroupUnitId());
+        UomGroupUnit priceBaseUom = getPriceBaseUom(vm.priceBaseUomId(), uomGroup);
+        Facility facility = getFacility(vm.facilityId());
 
         BrandMedication entity = BrandMedication.builder()
                 .name(vm.name())
@@ -88,8 +115,22 @@ public class BrandMedicationService {
                 .isActive(vm.isActive())
                 .uomGroup(uomGroup)
                 .uomGroupUnit(uomGroupUnit)
+                .priceBaseUom(priceBaseUom)
                 .price(vm.price())
-                .currency(vm.currency())
+                .facility(facility)
+                .currency(currencyOf(facility))
+                .registrationNumber(blankToNull(vm.registrationNumber()))
+                .integrationCode(blankToNull(vm.integrationCode()))
+                .gtinCode(blankToNull(vm.gtinCode()))
+                .descriptionCode(blankToNull(vm.descriptionCode()))
+                .medDistributeArea(vm.medDistributeArea())
+                .localMarket(Boolean.TRUE.equals(vm.localMarket()))
+                .billingRule(
+                        billingRuleReferenceService.resolveOptional(
+                                vm.billingRuleId(),
+                                BillingItemTypes.MEDICATION
+                        )
+                )
                 .build();
 
         BrandMedication saved = brandMedicationRepository.save(entity);
@@ -105,6 +146,33 @@ public class BrandMedicationService {
         LOG.debug("getUOMGroupUnit for active ingredients: id={}", id);
         return uomGroupUnitRepository.findById(id)
                 .orElseThrow(() -> new NotFoundAlertException("UOM group unit not found: " + id, "UomGroupUnit", "notfound"));
+    }
+
+    /** The Price Base Unit must be one of the units of the selected UOM group */
+    private UomGroupUnit getPriceBaseUom(Long id, UomGroup uomGroup) {
+        UomGroupUnit unit = getUOMGroupUnit(id);
+        if (unit.getGroup() == null || !Objects.equals(unit.getGroup().getId(), uomGroup.getId())) {
+            throw new BadRequestAlertException(
+                    "Price Base Unit must belong to the selected UOM group",
+                    "brandMedication",
+                    "priceBaseUomNotInGroup"
+            );
+        }
+        return unit;
+    }
+
+    private Facility getFacility(Long id) {
+        return facilityRepository.findById(id)
+                .orElseThrow(() -> new NotFoundAlertException("Facility not found: " + id, "facility", "notfound"));
+    }
+
+    /** The brand medication currency always follows the facility's default currency */
+    private static String currencyOf(Facility facility) {
+        return facility.getDefaultCurrency() != null ? facility.getDefaultCurrency().name() : null;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     public Optional<BrandMedication> update(Long id, BrandMedicationUpdateVM vm) {
@@ -132,18 +200,71 @@ public class BrandMedicationService {
         if (vm.isActive() != null) entity.setIsActive(vm.isActive());
         if(vm.uomGroupId() != null) entity.setUomGroup(getUOMGroup(vm.uomGroupId()));
         if(vm.uomGroupUnitId()!=null) entity.setUomGroupUnit(getUOMGroupUnit(vm.uomGroupUnitId()));
+        // Re-validated even when not sent: the UOM group may have changed
+        Long priceBaseUomId = vm.priceBaseUomId() != null
+                ? vm.priceBaseUomId()
+                : (entity.getPriceBaseUom() != null ? entity.getPriceBaseUom().getId() : null);
+        if (priceBaseUomId == null) {
+            throw new BadRequestAlertException("priceBaseUom is required", "brandMedication", "priceBaseUomrequired");
+        }
+        entity.setPriceBaseUom(getPriceBaseUom(priceBaseUomId, entity.getUomGroup()));
         if (vm.price() != null) entity.setPrice(vm.price());
-        if (vm.currency() != null) entity.setCurrency(vm.currency());
+        if (vm.facilityId() != null) entity.setFacility(getFacility(vm.facilityId()));
+        // Currency always comes from the facility (the value sent by the client is ignored)
+        entity.setCurrency(currencyOf(entity.getFacility()));
+        // Optional fields are set as sent, so clearing them in the form clears them here
+        entity.setRegistrationNumber(blankToNull(vm.registrationNumber()));
+        entity.setIntegrationCode(blankToNull(vm.integrationCode()));
+        entity.setGtinCode(blankToNull(vm.gtinCode()));
+        entity.setDescriptionCode(blankToNull(vm.descriptionCode()));
+        entity.setMedDistributeArea(vm.medDistributeArea());
+        if (vm.localMarket() != null) entity.setLocalMarket(vm.localMarket());
+        entity.setBillingRule(
+                billingRuleReferenceService.resolveOptional(
+                        vm.billingRuleId(),
+                        BillingItemTypes.MEDICATION
+                )
+        );
 
         BrandMedication updated = brandMedicationRepository.save(entity);
+        if (!Boolean.TRUE.equals(updated.getIsActive())) {
+            priceListCatalogSyncService.deactivateCatalogItem(
+                    com.dazzle.asklepios.domain.enumeration.PriceListItemType.MEDICATION,
+                    updated.getId()
+            );
+        }
         LOG.debug("Updated BrandMedication: {}", updated);
         return Optional.of(updated);
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findAll(Pageable pageable) {
-        LOG.debug("Request to get BrandMedications: {}", pageable);
-        return brandMedicationRepository.findAll(pageable);
+    public Page<BrandMedication> findAll(Boolean isActive, Pageable pageable) {
+        LOG.debug("Request to get BrandMedications isActive={} {}", isActive, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findAll(pageable)
+                : brandMedicationRepository.findByIsActive(isActive, pageable);
+    }
+
+    /** Optional filters combined with AND, so the setup screen can search several columns at once. */
+    @Transactional(readOnly = true)
+    public Page<BrandMedication> findAll(
+            Boolean isActive,
+            String name,
+            String manufacturer,
+            String dosageForm,
+            String usageInstructions,
+            String roa,
+            Boolean expiresAfterOpening,
+            Boolean useSinglePatient,
+            Pageable pageable
+    ) {
+        return brandMedicationRepository.findAll(
+                BrandMedicationSpecifications.search(
+                        isActive, name, manufacturer, dosageForm, usageInstructions, roa,
+                        expiresAfterOpening, useSinglePatient
+                ),
+                pageable
+        );
     }
 
     @Transactional(readOnly = true)
@@ -158,26 +279,39 @@ public class BrandMedicationService {
                 .map(entity -> {
                     boolean isActive = !Boolean.TRUE.equals(entity.getIsActive());
                     entity.setIsActive(isActive);
-                    return brandMedicationRepository.save(entity);
+                    BrandMedication saved = brandMedicationRepository.save(entity);
+                    if (!isActive) {
+                        priceListCatalogSyncService.deactivateCatalogItem(
+                                com.dazzle.asklepios.domain.enumeration.PriceListItemType.MEDICATION,
+                                saved.getId()
+                        );
+                    }
+                    return saved;
                 });
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByName(String name, Pageable pageable) {
+    public Page<BrandMedication> findByName(String name, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by name like='{}' {}", name, pageable);
-        return brandMedicationRepository.findByNameContainsIgnoreCase(name, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByNameContainsIgnoreCase(name, pageable)
+                : brandMedicationRepository.findByNameContainsIgnoreCaseAndIsActive(name, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByManufacturer(String manufacturer, Pageable pageable) {
+    public Page<BrandMedication> findByManufacturer(String manufacturer, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by manufacturer like='{}' {}", manufacturer, pageable);
-        return brandMedicationRepository.findByManufacturerContainsIgnoreCase(manufacturer, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByManufacturerContainsIgnoreCase(manufacturer, pageable)
+                : brandMedicationRepository.findByManufacturerContainsIgnoreCaseAndIsActive(manufacturer, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByDosageForm(String dosageForm, Pageable pageable) {
+    public Page<BrandMedication> findByDosageForm(String dosageForm, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by dosageForm like='{}' {}", dosageForm, pageable);
-        return brandMedicationRepository.findByDosageFormContainsIgnoreCase(dosageForm, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByDosageFormContainsIgnoreCase(dosageForm, pageable)
+                : brandMedicationRepository.findByDosageFormContainsIgnoreCaseAndIsActive(dosageForm, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -187,21 +321,27 @@ public class BrandMedicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByRoa(String roa, Pageable pageable) {
+    public Page<BrandMedication> findByRoa(String roa, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by roa like='{}' {}", roa, pageable);
-        return brandMedicationRepository.findByRoaContainsIgnoreCase(roa, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByRoaContainsIgnoreCase(roa, pageable)
+                : brandMedicationRepository.findByRoaContainsIgnoreCaseAndIsActive(roa, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByExpiresAfterOpening(Boolean expiresAfterOpening, Pageable pageable) {
+    public Page<BrandMedication> findByExpiresAfterOpening(Boolean expiresAfterOpening, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by expiresAfterOpening={} {}", expiresAfterOpening, pageable);
-        return brandMedicationRepository.findByExpiresAfterOpening(expiresAfterOpening, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByExpiresAfterOpening(expiresAfterOpening, pageable)
+                : brandMedicationRepository.findByExpiresAfterOpeningAndIsActive(expiresAfterOpening, isActive, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<BrandMedication> findByUseSinglePatient(Boolean useSinglePatient, Pageable pageable) {
+    public Page<BrandMedication> findByUseSinglePatient(Boolean useSinglePatient, Boolean isActive, Pageable pageable) {
         LOG.debug("Request to get BrandMedications by useSinglePatient={} {}", useSinglePatient, pageable);
-        return brandMedicationRepository.findByUseSinglePatient(useSinglePatient, pageable);
+        return isActive == null
+                ? brandMedicationRepository.findByUseSinglePatient(useSinglePatient, pageable)
+                : brandMedicationRepository.findByUseSinglePatientAndIsActive(useSinglePatient, isActive, pageable);
     }
 
     @Transactional(readOnly = true)

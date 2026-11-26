@@ -4,7 +4,6 @@ import com.dazzle.asklepios.domain.Payor;
 import com.dazzle.asklepios.domain.enumeration.biling.PayorCategory;
 
 import java.time.Instant;
-import java.time.LocalDate;
 
 public record PayorResponseVM(
         Long id,
@@ -17,16 +16,10 @@ public record PayorResponseVM(
         String email,
         String contractManagerContact,
 
-        LocalDate startDate,
-        LocalDate expiryDate,
-        Boolean renewable,
-
-        Boolean allowPartialCoverage,
-        Boolean acceptCopay,
-        Boolean acceptDeductibles,
-        Boolean allowPackagePricing,
-        Boolean allowDrgBilling,
-        Boolean forcePreApproval,
+        String nphiesId,
+        String waseelPayerId,
+        String tpaNphiesId,
+        Boolean isWaseelEnabled,
 
         Boolean isActive,
         Instant createdDate,
@@ -44,16 +37,10 @@ public record PayorResponseVM(
                 p.getEmail(),
                 p.getContractManagerContact(),
 
-                p.getStartDate(),
-                p.getExpiryDate(),
-                p.getRenewable(),
-
-                p.getAllowPartialCoverage(),
-                p.getAcceptCopay(),
-                p.getAcceptDeductibles(),
-                p.getAllowPackagePricing(),
-                p.getAllowDrgBilling(),
-                p.getForcePreApproval(),
+                p.getNphiesId(),
+                p.getWaseelPayerId(),
+                p.getTpaNphiesId(),
+                p.getIsWaseelEnabled(),
 
                 p.getIsActive(),
                 p.getCreatedDate(),
@@ -61,4 +48,3 @@ public record PayorResponseVM(
         );
     }
 }
-

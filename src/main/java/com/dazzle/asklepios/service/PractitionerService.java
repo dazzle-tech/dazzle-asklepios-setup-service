@@ -5,9 +5,11 @@ import com.dazzle.asklepios.domain.Practitioner;
 import com.dazzle.asklepios.domain.PractitionerDepartment;
 import com.dazzle.asklepios.domain.User;
 import com.dazzle.asklepios.domain.enumeration.DayOfWeek;
+import com.dazzle.asklepios.domain.enumeration.JobRole;
 import com.dazzle.asklepios.domain.enumeration.Specialty;
 import com.dazzle.asklepios.repository.FacilityRepository;
 import com.dazzle.asklepios.repository.PractitionerDepartmentRepository;
+import com.dazzle.asklepios.repository.PractitionerSpecifications;
 import com.dazzle.asklepios.repository.PractitionersRepository;
 import com.dazzle.asklepios.repository.UserRepository;
 import com.dazzle.asklepios.security.SecurityUtils;
@@ -18,6 +20,7 @@ import com.dazzle.asklepios.web.rest.vm.practitioner.PractitionerUpdateVM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -263,6 +266,12 @@ public class PractitionerService {
         return practitionerRepository.findAll(pageable);
     }
 
+    /** List with optional filters combined with AND; nulls are ignored. */
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findAll(Boolean isActive, Long facilityId, String name, Specialty specialty, JobRole jobRole, Boolean linkedToUser, Pageable pageable) {
+        return practitionerRepository.findAll(PractitionerSpecifications.search(isActive, facilityId, name, specialty, jobRole, linkedToUser), pageable);
+    }
+
     @Transactional(readOnly = true)
     public Page<Practitioner> findByFacilityId(Long facilityId, Pageable pageable) {
         return practitionerRepository.findByFacilityId(facilityId, pageable);
@@ -377,9 +386,149 @@ public class PractitionerService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Practitioner> findSpecialistPractitionersByDepartment(Long departmentId, Pageable pageable) {
+        LOG.debug("Fetching paged specialist practitioners by department departmentId={} pageable={}", departmentId, pageable);
+
+        if (departmentId == null) {
+            throw new BadRequestAlertException("Department ID is required", "practitioner", "departmentid.required");
+        }
+
+        List<PractitionerDepartment> items =
+                practitionerDepartmentRepository.findByDepartmentIdAndPractitioner_IsActiveIsTrue(departmentId);
+
+        if (items == null || items.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<Long> practitionerIds = items.stream()
+                .map(pd -> pd.getPractitioner().getId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (practitionerIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        return practitionerRepository.findByIdInAndSpecialtyAndIsActiveTrue(
+                practitionerIds,
+                Specialty.SPECIALIST,
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<String> findDistinctSpecialtiesByDepartment(Long departmentId, Pageable pageable) {
+        LOG.debug("Fetching distinct specialties by department departmentId={} pageable={}", departmentId, pageable);
+
+        if (departmentId == null) {
+            throw new BadRequestAlertException("Department ID is required", "practitioner", "departmentid.required");
+        }
+
+        List<PractitionerDepartment> items =
+                practitionerDepartmentRepository.findByDepartmentIdAndPractitioner_IsActiveIsTrue(departmentId);
+
+        List<String> specialties = items.stream()
+                .map(PractitionerDepartment::getPractitioner)
+                .filter(Objects::nonNull)
+                .filter(practitioner -> Boolean.TRUE.equals(practitioner.getIsActive()))
+                .map(Practitioner::getSpecialty)
+                .filter(Objects::nonNull)
+                .map(Specialty::name)
+                .distinct()
+                .sorted()
+                .toList();
+
+        if (specialties.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), specialties.size());
+        if (start >= specialties.size()) {
+            return new PageImpl<>(List.of(), pageable, specialties.size());
+        }
+
+        return new PageImpl<>(specialties.subList(start, end), pageable, specialties.size());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findPractitionersByDepartmentAndSpecialty(
+            Long departmentId,
+            Specialty specialty,
+            Pageable pageable
+    ) {
+        LOG.debug(
+                "Fetching practitioners by departmentId={} specialty={} pageable={}",
+                departmentId,
+                specialty,
+                pageable
+        );
+
+        if (departmentId == null) {
+            throw new BadRequestAlertException("Department ID is required", "practitioner", "departmentid.required");
+        }
+        if (specialty == null) {
+            throw new BadRequestAlertException("Specialty is required", "practitioner", "specialty.required");
+        }
+
+        List<PractitionerDepartment> items =
+                practitionerDepartmentRepository.findByDepartmentIdAndPractitioner_IsActiveIsTrue(departmentId);
+
+        if (items == null || items.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<Long> practitionerIds = items.stream()
+                .map(item -> item.getPractitioner().getId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (practitionerIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        return practitionerRepository.findByIdInAndSpecialtyAndIsActiveTrue(practitionerIds, specialty, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findPractitionersByDepartment(Long departmentId, Pageable pageable) {
+        LOG.debug("Fetching practitioners by departmentId={} pageable={}", departmentId, pageable);
+
+        if (departmentId == null) {
+            throw new BadRequestAlertException("Department ID is required", "practitioner", "departmentid.required");
+        }
+
+        List<PractitionerDepartment> items =
+                practitionerDepartmentRepository.findByDepartmentIdAndPractitioner_IsActiveIsTrue(departmentId);
+
+        if (items == null || items.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<Long> practitionerIds = items.stream()
+                .map(item -> item.getPractitioner().getId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (practitionerIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        return practitionerRepository.findByIdInAndIsActiveTrue(practitionerIds, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public Page<Practitioner> findActiveByFacilityId(Long facilityId, Pageable pageable) {
         LOG.debug("Fetching ACTIVE Practitioners by facilityId={} pageable={}", facilityId, pageable);
         return practitionerRepository.findByFacilityIdAndIsActiveTrue(facilityId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Practitioner> findByUserLogin(String login) {
+        return practitionerRepository.findByUser_LoginIgnoreCase(login);
     }
 
     private Long getFacility() {
@@ -387,5 +536,41 @@ public class PractitionerService {
         return SecurityUtils.getCurrentUserFacility()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing mandatory claim 'tenant' in JWT."));
 
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Practitioner> resolvePractitioner(Long practitionerId, String login) {
+        if (practitionerId != null) {
+            Optional<Practitioner> practitioner = practitionerRepository.findById(practitionerId);
+            if (practitioner.isPresent()) {
+                return practitioner;
+            }
+        }
+
+        if (login != null && !login.isBlank()) {
+            return practitionerRepository.findByUser_LoginIgnoreCase(login.trim());
+        }
+
+        return Optional.empty();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findByJobRole(JobRole jobRole, Pageable pageable) {
+        return practitionerRepository.findByJobRole(jobRole, pageable);
+    }
+    
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findLinkedToUser(Pageable pageable) {
+        return practitionerRepository.findByUserIsNotNull(pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findNotLinkedToUser(Pageable pageable) {
+        return practitionerRepository.findByUserIsNull(pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Practitioner> findByStatus(boolean isActive, Pageable pageable) {
+        return practitionerRepository.findByIsActive(isActive, pageable);
     }
 }

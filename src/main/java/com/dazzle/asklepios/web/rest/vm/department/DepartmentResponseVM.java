@@ -1,6 +1,7 @@
 package com.dazzle.asklepios.web.rest.vm.department;
 
 import com.dazzle.asklepios.domain.Department;
+import com.dazzle.asklepios.domain.enumeration.AgeUnit;
 import com.dazzle.asklepios.domain.enumeration.DepartmentType;
 import com.dazzle.asklepios.domain.enumeration.EncounterType;
 import com.dazzle.asklepios.service.dto.workingDay.WorkingDayJson;
@@ -32,6 +33,12 @@ public record DepartmentResponseVM(
         Boolean requirePractitioner,
         Boolean requireBilling,
         Boolean requirePreAssessment,
+        Boolean assignPractitionerOnVisitStart,
+        Boolean ageSpecific,
+        Integer fromAge,
+        AgeUnit fromAgeUnit,
+        Integer toAge,
+        AgeUnit toAgeUnit,
         List<WorkingDayJson> workingDays
 
 ) implements Serializable {
@@ -59,6 +66,12 @@ public record DepartmentResponseVM(
                         department.getRequirePractitioner(),
                         department.getRequireBilling(),
                         department.getRequirePreAssessment(),
+                        department.getAssignPractitionerOnVisitStart(),
+                        department.getAgeSpecific(),
+                        department.getFromAge(),
+                        department.getFromAgeUnit(),
+                        department.getToAge(),
+                        department.getToAgeUnit(),
                         department.getWorkingDays()
                 );
         }

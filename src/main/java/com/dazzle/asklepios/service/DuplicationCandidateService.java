@@ -1,13 +1,16 @@
 package com.dazzle.asklepios.service;
 
 import com.dazzle.asklepios.domain.DuplicationCandidate;
+import com.dazzle.asklepios.domain.enumeration.DuplicationField;
 import com.dazzle.asklepios.repository.DuplicationCandidateRepository;
+import com.dazzle.asklepios.repository.DuplicationCandidateSpecifications;
 import com.dazzle.asklepios.repository.FacilityRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +71,28 @@ public class DuplicationCandidateService {
         return repository.findAll();
     }
 
+    /**
+     * List with optional filters combined with AND; nulls and empty lists are ignored.
+     * fieldsTrue / fieldsFalse: duplication fields that must be on / off (a missing key counts as off).
+     */
+    @Transactional(readOnly = true)
+    public List<DuplicationCandidate> search(
+            String rule,
+            Boolean isActive,
+            Collection<DuplicationField> fieldsTrue,
+            Collection<DuplicationField> fieldsFalse
+    ) {
+        // Fields are stored as jsonb, so they are checked here (same rule as findByField)
+        return repository.findAll(DuplicationCandidateSpecifications.search(rule, isActive)).stream()
+                .filter(c -> fieldsTrue == null || fieldsTrue.stream().allMatch(f -> isFieldOn(c, f)))
+                .filter(c -> fieldsFalse == null || fieldsFalse.stream().noneMatch(f -> isFieldOn(c, f)))
+                .toList();
+    }
+
+    private static boolean isFieldOn(DuplicationCandidate candidate, DuplicationField field) {
+        return candidate.getFields() != null && Boolean.TRUE.equals(candidate.getFields().get(field.name()));
+    }
+
 
     /** Retrieve single candidate by id */
     @Transactional(readOnly = true)
@@ -98,7 +123,27 @@ public class DuplicationCandidateService {
     /** Search by role fragment */
     @Transactional(readOnly = true)
     public List<DuplicationCandidate> findByRoleFilter(String roleFilter) {
-        return repository.findByRuleContaining(roleFilter);
+        return repository.findByRuleContainingIgnoreCase(roleFilter);
+    }
+
+    /** Search by rule (case-insensitive) */
+    @Transactional(readOnly = true)
+    public List<DuplicationCandidate> findByRule(String rule) {
+        return repository.findByRuleContainingIgnoreCase(rule);
+    }
+
+    /** Search by active/inactive status */
+    @Transactional(readOnly = true)
+    public List<DuplicationCandidate> findByStatus(boolean isActive) {
+        return repository.findByIsActive(isActive);
+    }
+
+    /** Search by the value of one duplication field (e.g. FIRST_NAME = true); a missing key counts as false */
+    @Transactional(readOnly = true)
+    public List<DuplicationCandidate> findByField(DuplicationField field, boolean value) {
+        return repository.findAll().stream()
+                .filter(c -> Boolean.TRUE.equals(c.getFields() != null ? c.getFields().get(field.name()) : null) == value)
+                .toList();
     }
 
     /** Update fields JSON from Map directly */

@@ -3,6 +3,7 @@ package com.dazzle.asklepios.domain.enumeration.notification;
 public enum RecipientRule {
     PATIENT_EMAIL,
     PATIENT_PHONE,
+    PATIENT_USER,
 
     PRACTITIONER_EMAIL,
     PRACTITIONER_PHONE,
@@ -16,6 +17,9 @@ public enum RecipientRule {
     CURRENT_USER_PHONE,
     CREATED_BY_USER,
     CREATED_BY_USER_PHONE,
+
+    /** The staff member a task notice is about: the assignee, or a team member for an unassigned task. */
+    TASK_USER,
 
     DATA,
     STATIC

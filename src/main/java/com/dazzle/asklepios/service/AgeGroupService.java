@@ -5,6 +5,7 @@ import com.dazzle.asklepios.domain.Facility;
 import com.dazzle.asklepios.domain.enumeration.AgeGroupType;
 import com.dazzle.asklepios.domain.enumeration.AgeUnit;
 import com.dazzle.asklepios.repository.AgeGroupRepository;
+import com.dazzle.asklepios.repository.AgeGroupSpecifications;
 import com.dazzle.asklepios.web.rest.errors.BadRequestAlertException;
 import com.dazzle.asklepios.web.rest.errors.NotFoundAlertException;
 import jakarta.persistence.EntityManager;
@@ -148,6 +149,19 @@ public class AgeGroupService {
         return ageGroupRepository.findAll(pageable);
     }
 
+    /** Optional filters combined with AND, so the setup screen can search several columns at once. */
+    @Transactional(readOnly = true)
+    public Page<AgeGroup> findAll(
+            Long facilityId,
+            AgeGroupType ageGroup,
+            BigDecimal fromAge,
+            BigDecimal toAge,
+            Pageable pageable
+    ) {
+        return ageGroupRepository.findAll(
+                AgeGroupSpecifications.search(facilityId, ageGroup, fromAge, toAge), pageable);
+    }
+
     @Transactional(readOnly = true)
     public Page<AgeGroup> findByFacility(Long facilityId, Pageable pageable) {
         LOG.debug("Fetching paged AgeGroups for facilityId={} pageable={}", facilityId, pageable);
@@ -288,6 +302,14 @@ public class AgeGroupService {
 
     private LocalDate getLowerBoundPoint(AgeGroup group) {
         return subtractFromDate(LocalDate.now(), group.getToAge(), group.getToAgeUnit());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isNewBornByBirthDate(LocalDate birthDate) {
+        AgeGroup ageGroup = findAgeGroupByBirthDate(birthDate);
+
+        return ageGroup != null
+                && ageGroup.getAgeGroup() == AgeGroupType.NEONATES;
     }
 
     private LocalDate subtractFromDate(LocalDate baseDate, BigDecimal value, AgeUnit unit) {

@@ -31,26 +31,12 @@ public record FacilityCreateVM(
         String timeZone,
         List<WorkingDayJson> workingDays,
         Long defaultLabDepartmentId,
-        Long defaultRadDepartmentId
+        Long defaultRadDepartmentId,
+        boolean approvingDiagnosticTestSettlePayment,
+        Long countryId,
+        Long districtId,
+        String streetAddress,
+        String postalCode,
+        String defaultPhoneCountry
 ) implements Serializable {
-
-    public static FacilityCreateVM ofEntity(Facility facility) {
-        return new FacilityCreateVM(
-                facility.getName(),
-                facility.getCode(),
-                facility.getType(),
-                facility.getEmailAddress(),
-                facility.getPhone1(),
-                facility.getPhone2(),
-                facility.getFax(),
-                facility.getAddressId(),
-                facility.getDefaultCurrency(),
-                facility.getIsActive(),
-                facility.getRegistrationDate(),
-                facility.getTimeZone(),
-                facility.getWorkingDays(),
-                facility.getDefaultLabDepartment() != null ? facility.getDefaultLabDepartment().getId() : null,
-                facility.getDefaultRadDepartment() != null ? facility.getDefaultRadDepartment().getId() : null
-        );
-    }
 }

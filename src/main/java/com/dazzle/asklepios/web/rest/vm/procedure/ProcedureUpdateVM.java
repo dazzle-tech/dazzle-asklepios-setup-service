@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * View Model for updating a Procedure via REST.
@@ -24,9 +26,11 @@ public record ProcedureUpdateVM(
         String preparationInstructions,
         String recoveryNotes,
         @NotNull Currency currency,
-        @NotNull Long price,
+        @NotNull BigDecimal price,
         @NotNull Boolean isActive,
-        String lastModifiedBy
+        String lastModifiedBy,
+        Long billingRuleId,
+        List<String> relatedSurfaces
 ) implements Serializable {
 
     public static ProcedureUpdateVM ofEntity(Procedure procedure) {
@@ -43,6 +47,11 @@ public record ProcedureUpdateVM(
                 procedure.getCurrency(),
                 procedure.getPrice(),
                 procedure.getIsActive(),
-                procedure.getLastModifiedBy());
+                procedure.getLastModifiedBy(),
+                procedure.getBillingRule() != null
+                        ? procedure.getBillingRule().getId()
+                        : null,
+                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces())
+        );
     }
 }

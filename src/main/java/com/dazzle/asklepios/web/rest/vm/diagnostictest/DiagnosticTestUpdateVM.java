@@ -19,8 +19,10 @@ public record DiagnosticTestUpdateVM(
         TestType type,
         @NotBlank(message = "Name cannot be null")
         String name,
+        String shortName,
         @NotBlank(message = "Code cannot be null")
         String internalCode,
+        String hl7IntegrationCode,
         Boolean ageSpecific,
         List<String> ageGroupList,
         Boolean genderSpecific,
@@ -40,5 +42,7 @@ public record DiagnosticTestUpdateVM(
         TestResultType defaultProfileResultType,
         String defaultProfileResultUnit,
         String listOfValueId,
-        String modality
+        String modality,
+        Long billingRuleId,
+        Long loincCodeId
 ) implements Serializable {}

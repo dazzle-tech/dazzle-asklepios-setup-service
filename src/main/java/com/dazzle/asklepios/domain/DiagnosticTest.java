@@ -6,9 +6,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -53,9 +56,15 @@ public class DiagnosticTest extends AbstractAuditingEntity<Long> implements Seri
     @Column(name = "name", length = 255, nullable = false)
     private String name;
 
+    @Column(name = "short_name", length = 255)
+    private String shortName;
+
     @NotNull(message = "Code cannot be null")
     @Column(name = "internal_code", length = 255, nullable = false, unique = true)
     private String internalCode;
+
+    @Column(name = "hl7_integration_code", length = 255, unique = true)
+    private String hl7IntegrationCode;
 
     @Column(name = "age_specific")
     private Boolean ageSpecific;
@@ -111,6 +120,15 @@ public class DiagnosticTest extends AbstractAuditingEntity<Long> implements Seri
     private Integer defaultBufferAfterMinutes = 0;
     @Column(name = "modality", length = 100)
     private String modality;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "billing_rule_id")
+    private BillingRule billingRule;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loinc_code_id")
+    private LoincCode loincCode;
+
     @PostLoad
     private void fillListsFromRaw() {
         if (ageGroup != null && !ageGroup.isBlank()) {

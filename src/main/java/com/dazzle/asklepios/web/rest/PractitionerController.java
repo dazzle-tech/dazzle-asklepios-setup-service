@@ -1,6 +1,7 @@
 package com.dazzle.asklepios.web.rest;
 
 import com.dazzle.asklepios.domain.Practitioner;
+import com.dazzle.asklepios.domain.enumeration.JobRole;
 import com.dazzle.asklepios.domain.enumeration.Specialty;
 import com.dazzle.asklepios.service.PractitionerService;
 import com.dazzle.asklepios.web.rest.Helper.PaginationUtil;
@@ -95,9 +96,17 @@ public class PractitionerController {
      * and pagination headers.
      */
     @GetMapping("/practitioner")
-    public ResponseEntity<List<PractitionerResponseVM>> getAllPractitioners(@ParameterObject Pageable pageable) {
+    public ResponseEntity<List<PractitionerResponseVM>> getAllPractitioners(
+        @RequestParam(required = false) Boolean isActive,
+        @RequestParam(required = false) Long facilityId,
+        @RequestParam(required = false) String name,
+        @RequestParam(required = false) Specialty specialty,
+        @RequestParam(required = false) JobRole jobRole,
+        @RequestParam(required = false) Boolean linkedToUser,
+        @ParameterObject Pageable pageable
+    ) {
         LOG.debug("REST list Practitioners page={}", pageable);
-        Page<Practitioner> page = practitionerService.findAll(pageable);
+        Page<Practitioner> page = practitionerService.findAll(isActive, facilityId, name, specialty, jobRole, linkedToUser, pageable);
         LOG.debug("REST list Practitioners results={}", page.getContent());
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return new ResponseEntity<>(page.getContent().stream().map(PractitionerResponseVM::ofEntity).toList(), headers, HttpStatus.OK);
@@ -154,6 +163,15 @@ public class PractitionerController {
     @GetMapping("/practitioner/{id}")
     public ResponseEntity<PractitionerResponseVM> getPractitioner(@PathVariable Long id) {
         LOG.debug("REST get Practitioner id={}", id);
+        return practitionerService.findOne(id)
+                .map(PractitionerResponseVM::ofEntity)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/practitioner/internalJob/{id}")
+    public ResponseEntity<PractitionerResponseVM> getPractitionerInternal(@PathVariable Long id) {
+        LOG.debug("REST get Practitioner internal id={}", id);
         return practitionerService.findOne(id)
                 .map(PractitionerResponseVM::ofEntity)
                 .map(ResponseEntity::ok)
@@ -311,6 +329,55 @@ public class PractitionerController {
         );
     }
 
+    @GetMapping("/practitioner/specialists/by-department")
+    public ResponseEntity<List<PractitionerResponseVM>> getSpecialistPractitionersByDepartment(
+            @RequestParam Long departmentId,
+            @RequestParam(required = false) Specialty specialty,
+            @ParameterObject Pageable pageable
+    ) {
+        LOG.debug(
+                "REST list practitioners by departmentId={} specialty={} pageable={}",
+                departmentId,
+                specialty,
+                pageable
+        );
+
+        Page<Practitioner> page = specialty != null
+                ? practitionerService.findPractitionersByDepartmentAndSpecialty(departmentId, specialty, pageable)
+                : practitionerService.findPractitionersByDepartment(departmentId, pageable);
+
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
+                ServletUriComponentsBuilder.fromCurrentRequest(), page);
+
+        return new ResponseEntity<>(
+                page.getContent().stream().map(PractitionerResponseVM::ofEntity).toList(),
+                headers,
+                HttpStatus.OK
+        );
+    }
+
+    @GetMapping("/practitioner/specialties/by-department")
+    public ResponseEntity<List<String>> getSpecialtiesByDepartment(
+            @RequestParam Long departmentId,
+            @ParameterObject Pageable pageable
+    ) {
+        LOG.debug("REST list specialties by departmentId={} pageable={}", departmentId, pageable);
+
+        Page<String> page = practitionerService.findDistinctSpecialtiesByDepartment(departmentId, pageable);
+
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
+                ServletUriComponentsBuilder.fromCurrentRequest(), page);
+
+        return new ResponseEntity<>(page.getContent(), headers, HttpStatus.OK);
+    }
+
+    @GetMapping("/practitioners/by-login/{login}")
+    public ResponseEntity<Practitioner> getByLogin(@PathVariable String login) {
+        return practitionerService.findByUserLogin(login)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/practitioner/active/by-facility/{facilityId:\\d+}")
     public ResponseEntity<List<PractitionerResponseVM>> getActiveByFacility(
             @PathVariable Long facilityId,
@@ -325,6 +392,117 @@ public class PractitionerController {
                 headers,
                 HttpStatus.OK
         );
+    }
+
+    @GetMapping("/practitioner/resolve")
+    public ResponseEntity<PractitionerResponseVM> resolvePractitioner(
+            @RequestParam(value = "practitionerId", required = false) Long practitionerId,
+            @RequestParam(value = "login", required = false) String login
+    ) {
+        LOG.debug("REST resolve Practitioner practitionerId={} login={}", practitionerId, login);
+
+        return practitionerService.resolvePractitioner(practitionerId, login)
+                .map(PractitionerResponseVM::ofEntity)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/practitioner/list-by-speciality-and-department")
+    public ResponseEntity<List<PractitionerResponseVM>> getPractitionerListBySpecialityAndDepartment(
+            @RequestParam Long departmentId,
+            @RequestParam Specialty specialty,
+            @ParameterObject Pageable pageable
+    ) {
+        LOG.debug(
+                "REST get practitioners by departmentId={} specialty={} pageable={}",
+                departmentId,
+                specialty,
+                pageable
+        );
+
+        Page<Practitioner> page =
+                practitionerService.findPractitionersByDepartmentAndSpecialty(
+                        departmentId,
+                        specialty,
+                        pageable
+                );
+
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
+                ServletUriComponentsBuilder.fromCurrentRequest(),
+                page
+        );
+
+        return new ResponseEntity<>(
+                page.getContent()
+                        .stream()
+                        .map(PractitionerResponseVM::ofEntity)
+                        .toList(),
+                headers,
+                HttpStatus.OK
+        );
+    }
+
+    @GetMapping("/practitioner/by-linked-user")
+    public ResponseEntity<List<PractitionerResponseVM>> getByLinkedUser(
+            @RequestParam boolean linked,
+            @ParameterObject Pageable pageable
+    ) {
+        LOG.debug(
+                "REST get practitioners by linked user linked={} pageable={}",
+                linked,
+                pageable
+        );
+        Page<Practitioner> page = linked
+                ? practitionerService.findLinkedToUser(pageable)
+                : practitionerService.findNotLinkedToUser(pageable);
+
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
+                ServletUriComponentsBuilder.fromCurrentRequest(),
+                page
+        );
+
+        return new ResponseEntity<>(
+                page.getContent().stream()
+                        .map(PractitionerResponseVM::ofEntity)
+                        .toList(),
+                headers,
+                HttpStatus.OK
+        );
+    }
+
+    @GetMapping("/practitioner/by-status")
+    public ResponseEntity<List<PractitionerResponseVM>> getPractitionersByStatus(
+            @RequestParam boolean isActive,
+            @ParameterObject Pageable pageable
+    ) {
+        LOG.debug(
+                "REST get practitioners by status isActive={} pageable={}",
+                isActive,
+                pageable
+        );
+        Page<Practitioner> page = practitionerService.findByStatus(isActive, pageable);
+
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
+                ServletUriComponentsBuilder.fromCurrentRequest(), page);
+
+        return new ResponseEntity<>(
+                page.getContent().stream()
+                        .map(PractitionerResponseVM::ofEntity)
+                        .toList(),
+                headers,
+                HttpStatus.OK
+        );
+    }
+
+    @GetMapping("/practitioner/by-jobRole/{jobRole}")
+    public ResponseEntity<List<PractitionerResponseVM>> getByJobRole(
+            @PathVariable JobRole jobRole,
+            @ParameterObject Pageable pageable) {
+
+        LOG.debug("REST list Practitioners by jobRole={} page={}", jobRole, pageable);
+        Page<Practitioner> page = practitionerService.findByJobRole(jobRole, pageable);
+        HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
+        return new ResponseEntity<>(page.getContent().stream().map(PractitionerResponseVM::ofEntity).toList(), headers, HttpStatus.OK);
     }
 
 }
