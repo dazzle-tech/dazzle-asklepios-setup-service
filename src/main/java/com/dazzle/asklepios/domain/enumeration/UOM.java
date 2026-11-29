@@ -2,7 +2,6 @@ package com.dazzle.asklepios.domain.enumeration;
 
 public enum UOM {
 
-
     TABLET,
     CAPSULE,
     MG,
@@ -66,8 +65,7 @@ public enum UOM {
     SPRAY_CONTAINER,
     SPRAY_PUMP,
     TABLET_CONTAINER,
-    VAGINAL_SPONGE_APPLICATOR,
-    DENTAL_CARE
+    VAGINAL_SPONGE_APPLICATOR
 
 }
 
