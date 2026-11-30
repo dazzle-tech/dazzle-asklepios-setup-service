@@ -89,6 +89,12 @@ public class Procedure extends AbstractAuditingEntity<Long> implements Serializa
     @Column(name = "related_surfaces", length = 255)
     private List<String> relatedSurfaces;
 
+    /** Dental procedures only: true when the procedure is for the whole mouth, not for chosen teeth. */
+    @NotNull
+    @Column(name = "applies_to_all_teeth", nullable = false)
+    @Builder.Default
+    private Boolean appliesToAllTeeth = false;
+
     @NotNull
     @Column(name = "is_active", nullable = false)
     private Boolean isActive;
