@@ -25,7 +25,8 @@ public record ProcedureCreateVM(
         @NotNull BigDecimal price,
         @NotNull Boolean isActive,
         Long billingRuleId,
-        List<String> relatedSurfaces
+        List<String> relatedSurfaces,
+        Boolean appliesToAllTeeth
 ) implements Serializable {
 
     public static ProcedureCreateVM ofEntity(Procedure procedure) {
@@ -44,7 +45,8 @@ public record ProcedureCreateVM(
                 procedure.getBillingRule() != null
                         ? procedure.getBillingRule().getId()
                         : null,
-                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces())
+                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces()),
+                procedure.getAppliesToAllTeeth()
         );
     }
 }
