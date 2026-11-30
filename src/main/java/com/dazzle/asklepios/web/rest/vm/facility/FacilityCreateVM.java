@@ -32,6 +32,7 @@ public record FacilityCreateVM(
         List<WorkingDayJson> workingDays,
         Long defaultLabDepartmentId,
         Long defaultRadDepartmentId,
+        Long defaultTeleConsultationDepartmentId,
         boolean approvingDiagnosticTestSettlePayment,
         Long countryId,
         Long districtId,
