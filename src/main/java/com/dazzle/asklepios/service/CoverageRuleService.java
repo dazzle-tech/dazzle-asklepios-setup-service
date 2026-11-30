@@ -691,6 +691,7 @@ public class CoverageRuleService {
         entity.setEncounterType(requireEncounterType(vm.encounterType()));
         entity.setValueType(vm.valueType());
         entity.setLimitValue(vm.limitValue());
+        applyPreApprovalDiagnoses(entity, vm);
         if (level == CoveragePreApprovalLevel.FACILITY || level == CoveragePreApprovalLevel.DEPARTMENT) {
             entity.setSource(null);
             entity.setSourceId(null);
@@ -715,6 +716,28 @@ public class CoverageRuleService {
         entity.setSubcategoryKey(null);
     }
 
+    private void applyPreApprovalDiagnoses(CoveragePreApproval entity, CoveragePreApprovalVM vm) {
+        CoverageDiagnosisScope scope = preApprovalDiagnosisScope(vm);
+        List<Long> diagnosisIds = resolveSelectedDiagnosisIds(
+                scope == CoverageDiagnosisScope.SPECIFIC_DIAGNOSIS,
+                false,
+                vm.diagnoses(),
+                vm.diagnosisIds(),
+                null,
+                null
+        );
+        entity.setDiagnosisScope(scope);
+        entity.setDiagnosisIds(CoverageDiagnosisSelection.ensureMutable(entity.getDiagnosisIds()));
+        CoverageDiagnosisSelection.replace(entity.getDiagnosisIds(), diagnosisIds);
+    }
+
+    /**
+     * A request without a diagnosis scope (an older client) applies to all diagnoses.
+     */
+    private static CoverageDiagnosisScope preApprovalDiagnosisScope(CoveragePreApprovalVM vm) {
+        return vm.diagnosisScope() == null ? CoverageDiagnosisScope.ALL_DIAGNOSIS : vm.diagnosisScope();
+    }
+
     private void validatePreApproval(CoveragePreApprovalVM vm) {
         if (vm.targetLevel() == null) {
             throw new BadRequestAlertException("Pre-approval level is required.", ENTITY, "targetLevelRequired");
@@ -737,6 +760,10 @@ public class CoverageRuleService {
             throw new BadRequestAlertException("Value type is required.", ENTITY, "valueTypeRequired");
         }
         requireValue(vm.limitValue(), vm.valueType() == InsuranceCoverageType.PERCENTAGE, "Limit value");
+        if (preApprovalDiagnosisScope(vm) == CoverageDiagnosisScope.SPECIFIC_DIAGNOSIS
+                && requestedDiagnosisIds(vm.diagnoses(), vm.diagnosisIds()).isEmpty()) {
+            throw new BadRequestAlertException("At least one specific diagnosis is required.", ENTITY, "diagnosisRequired");
+        }
     }
 
     private void validatePreApprovalItem(CoveragePreApprovalItemVM vm) {
@@ -1270,6 +1297,9 @@ public class CoverageRuleService {
                 entity.getSource(),
                 entity.getSourceId(),
                 entity.getSubcategoryKey(),
+                entity.getDiagnosisScope(),
+                toDiagnosisRefs(entity.getDiagnosisIds(), null),
+                CoverageDiagnosisSelection.unique(entity.getDiagnosisIds()),
                 preApprovalScopeLabel(entity, department == null ? null : department.getName()),
                 entity.getIsActive(),
                 entity.getCreatedDate(),

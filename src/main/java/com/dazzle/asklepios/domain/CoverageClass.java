@@ -47,6 +47,15 @@ public class CoverageClass extends AbstractAuditingEntity<Long> {
     @Column(name = "inactive_reason", length = 1000)
     private String inactiveReason;
 
+    /**
+     * The default class of its contract: its rules apply to every class of the contract, and to
+     * patients whose class is not defined. A class's own rule wins where it matches.
+     */
+    @NotNull
+    @Builder.Default
+    @Column(name = "is_default", nullable = false)
+    private Boolean isDefault = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "insurance_company_policy_id")
     private InsuranceCompanyPolicy insuranceCompanyPolicy;

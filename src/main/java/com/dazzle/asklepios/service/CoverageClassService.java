@@ -56,7 +56,9 @@ public class CoverageClassService {
                 .coverageContract(contract)
                 .name(name)
                 .isActive(vm.isActive() != null ? vm.isActive() : Boolean.TRUE)
+                .isDefault(Boolean.TRUE.equals(vm.isDefault()))
                 .build());
+        keepSingleDefault(saved);
         return CoverageClassResponseVM.of(saved);
     }
 
@@ -69,7 +71,25 @@ public class CoverageClassService {
         if (vm.isActive() != null) {
             existing.setIsActive(vm.isActive());
         }
-        return CoverageClassResponseVM.of(coverageClassRepository.save(existing));
+        if (vm.isDefault() != null) {
+            existing.setIsDefault(vm.isDefault());
+        }
+        CoverageClass saved = coverageClassRepository.save(existing);
+        keepSingleDefault(saved);
+        return CoverageClassResponseVM.of(saved);
+    }
+
+    /** A contract has one default class: marking a class default clears the flag on the others. */
+    private void keepSingleDefault(CoverageClass coverageClass) {
+        if (!Boolean.TRUE.equals(coverageClass.getIsDefault())) {
+            return;
+        }
+        List<CoverageClass> previousDefaults = coverageClassRepository.findByCoverageContract_IdAndIsDefaultTrueAndIdNot(
+                coverageClass.getCoverageContract().getId(),
+                coverageClass.getId()
+        );
+        previousDefaults.forEach(previous -> previous.setIsDefault(false));
+        coverageClassRepository.saveAll(previousDefaults);
     }
 
     public CoverageClassResponseVM toggleActive(Long id, String reason) {

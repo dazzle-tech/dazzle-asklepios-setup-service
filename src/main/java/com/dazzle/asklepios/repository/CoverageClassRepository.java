@@ -42,4 +42,6 @@ public interface CoverageClassRepository extends JpaRepository<CoverageClass, Lo
     boolean existsByCoverageContract_IdAndNameIgnoreCase(Long contractId, String name);
 
     boolean existsByCoverageContract_IdAndNameIgnoreCaseAndIdNot(Long contractId, String name, Long id);
+
+    List<CoverageClass> findByCoverageContract_IdAndIsDefaultTrueAndIdNot(Long contractId, Long id);
 }

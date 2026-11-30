@@ -13,6 +13,7 @@ import com.dazzle.asklepios.domain.CoverageTermItem;
 import com.dazzle.asklepios.domain.NphiesPayer;
 import com.dazzle.asklepios.domain.PriceListSetup;
 import com.dazzle.asklepios.domain.TpaDefinition;
+import com.dazzle.asklepios.domain.enumeration.ApprovalCoverageCompany;
 import com.dazzle.asklepios.domain.enumeration.CoverageApprovalScope;
 import com.dazzle.asklepios.domain.enumeration.CoverageDiagnosisScope;
 import com.dazzle.asklepios.domain.enumeration.CoveragePreApprovalLevel;
@@ -58,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 
 @Service
@@ -153,6 +155,9 @@ public class CoverageContractResolutionService {
                 .stream()
                 .toList();
         if (candidates.isEmpty()) {
+            candidates = hybridContractsOf(insurancePayer);
+        }
+        if (candidates.isEmpty()) {
             return CoverageContractResolveResponse.unmatched(
                     "No active coverage contract matches this insurance policy."
             );
@@ -173,15 +178,44 @@ public class CoverageContractResolutionService {
         CoverageContract selected = matched.contract();
         CoverageClass selectedClass = matched.coverageClass();
         Long classId = selectedClass == null ? null : selectedClass.getId();
+        Long defaultClassId = defaultClassIdBesides(matched.defaultClass(), classId);
 
+        // Each tab: the patient's class first; the default class fills in where the class has no matching rule.
         EncounterType encounterType = parseEncounterType(request.encounterType());
         CoverageCopayment copayment = selectCopayment(classId, request, encounterType);
-        CoverageMatch coverageMatch = selectCoverage(classId, request, encounterType);
-        CoverageMatch limitMatch = selectLimit(classId, request, encounterType);
-        CoverageMatch cashLimitMatch = selectCashLimit(classId, request, encounterType);
+        if (copayment == null && defaultClassId != null) {
+            copayment = selectCopayment(defaultClassId, request, encounterType);
+        }
+        CoverageMatch coverageMatch = withDefaultClass(
+                selectCoverage(classId, request, encounterType),
+                defaultClassId,
+                id -> selectCoverage(id, request, encounterType)
+        );
+        CoverageMatch limitMatch = withDefaultClass(
+                selectLimit(classId, request, encounterType),
+                defaultClassId,
+                id -> selectLimit(id, request, encounterType)
+        );
+        CoverageMatch cashLimitMatch = withDefaultClass(
+                selectCashLimit(classId, request, encounterType),
+                defaultClassId,
+                id -> selectCashLimit(id, request, encounterType)
+        );
         CoverageDiscountVM discount = selectDiscount(classId, tpaId, request, encounterType);
+        if (discount == null && defaultClassId != null) {
+            discount = selectDiscount(defaultClassId, null, request, encounterType);
+        }
         CoverageExclusionVM exclusion = selectExclusion(classId, tpaId, request, encounterType);
+        if (exclusion == null && defaultClassId != null) {
+            exclusion = selectExclusion(defaultClassId, null, request, encounterType);
+        }
         List<CoveragePreApprovalReadingVM> preApprovals = selectPreApprovals(classId, tpaId, request, encounterType);
+        if (defaultClassId != null) {
+            // The default class's pre-approvals apply to every class; the class's own come first.
+            List<CoveragePreApprovalReadingVM> withDefault = new ArrayList<>(preApprovals);
+            withDefault.addAll(selectPreApprovals(defaultClassId, null, request, encounterType));
+            preApprovals = List.copyOf(withDefault);
+        }
         CoveragePreApprovalReadingVM preApproval = preApprovals.isEmpty() ? null : preApprovals.get(0);
 
         return new CoverageContractResolveResponse(
@@ -222,6 +256,17 @@ public class CoverageContractResolutionService {
             return null;
         }
         return nphiesPayerRepository.findFirstByNphiesIdIgnoreCase(nphiesId).orElse(null);
+    }
+
+    /**
+     * A HYBRID contract applies to every patient of its insurance company, so a policy that is
+     * not linked to one of its classes still matches it. Contracts linked by policy are unchanged.
+     */
+    private List<CoverageContract> hybridContractsOf(NphiesPayer insurancePayer) {
+        return coverageContractRepository.findByInsurancePayerIdAndApprovalCoverageCompanyAndIsActiveTrue(
+                insurancePayer.getId(),
+                ApprovalCoverageCompany.HYBRID
+        );
     }
 
     private Long resolveTpaId(CoverageContractResolveRequest request, NphiesPayer insurancePayer) {
@@ -300,8 +345,56 @@ public class CoverageContractResolutionService {
         CoverageContract selectedContract = inForce.stream()
                 .max(Comparator.comparingInt(contract -> score(contract, hasMatchingClass(classesByContractId.get(contract.getId()), requestedClassName), tpaId)))
                 .orElse(inForce.get(0));
-        CoverageClass selectedClass = pickClass(classesByContractId.getOrDefault(selectedContract.getId(), List.of()), requestedClassName);
-        return new MatchedCoverage(selectedContract, selectedClass);
+        List<CoverageClass> contractClasses = classesByContractId.getOrDefault(selectedContract.getId(), List.of());
+        CoverageClass defaultClass = contractClasses.stream()
+                .filter(coverageClass -> Boolean.TRUE.equals(coverageClass.getIsDefault()))
+                .findFirst()
+                .orElse(null);
+        CoverageClass selectedClass = pickClass(contractClasses, requestedClassName);
+        if (selectedClass == null && defaultClass != null) {
+            // A patient whose class is not defined gets the default class.
+            selectedClass = defaultClass;
+        }
+        if (selectedClass == null && isHybrid(selectedContract) && contractClasses.size() == 1) {
+            // A HYBRID contract with one class holds the rules shared by all its patients.
+            selectedClass = contractClasses.get(0);
+        }
+        return new MatchedCoverage(selectedContract, selectedClass, defaultClass);
+    }
+
+    /** The default class of the contract, unless it is the class already selected for the patient. */
+    private static Long defaultClassIdBesides(CoverageClass defaultClass, Long selectedClassId) {
+        if (defaultClass == null || Objects.equals(defaultClass.getId(), selectedClassId)) {
+            return null;
+        }
+        return defaultClass.getId();
+    }
+
+    /**
+     * The class reading when it matches the line; otherwise the default class reading. With no
+     * match in either, the tab counts as configured (and the line as uncovered) when either has it.
+     */
+    private static CoverageMatch withDefaultClass(
+            CoverageMatch classMatch,
+            Long defaultClassId,
+            LongFunction<CoverageMatch> defaultClassMatch
+    ) {
+        if (classMatch.reading() != null || defaultClassId == null) {
+            return classMatch;
+        }
+        CoverageMatch shared = defaultClassMatch.apply(defaultClassId);
+        if (shared.reading() != null) {
+            return shared;
+        }
+        return new CoverageMatch(
+                classMatch.configured() || shared.configured(),
+                classMatch.uncovered() || shared.uncovered(),
+                null
+        );
+    }
+
+    private boolean isHybrid(CoverageContract contract) {
+        return contract.getApprovalCoverageCompany() == ApprovalCoverageCompany.HYBRID;
     }
 
     private boolean hasMatchingClass(List<CoverageClass> classes, String requestedClassName) {
@@ -542,7 +635,9 @@ public class CoverageContractResolutionService {
         for (ScoredPreApproval header : scoredPreApprovals(classId, tpaId)) {
             CoveragePreApproval rule = header.preApproval();
             if (rule.getTargetLevel() != null) {
-                if (!contextMatches(rule, request, encounterType) || !targetMatches(rule, billingItemType, subcategory, request.catalogItemId())) {
+                if (!contextMatches(rule, request, encounterType)
+                        || !targetMatches(rule, billingItemType, subcategory, request.catalogItemId())
+                        || !diagnosisMatches(rule, diagnosisIds)) {
                     continue;
                 }
                 matched.add(new MatchedPreApprovalReading(
@@ -635,6 +730,22 @@ public class CoverageContractResolutionService {
         return false;
     }
 
+    /**
+     * A line for specific diagnoses applies only when the visit has one of them;
+     * a parent code covers the codes under it.
+     */
+    private boolean diagnosisMatches(CoveragePreApproval rule, Set<Long> visitDiagnosisIds) {
+        if (!isForSpecificDiagnoses(rule)) {
+            return true;
+        }
+        return !visitDiagnosisIds.isEmpty()
+                && coverageLookupService.ruleCoversAnySelectedDiagnosis(rule.getDiagnosisIds(), visitDiagnosisIds);
+    }
+
+    private boolean isForSpecificDiagnoses(CoveragePreApproval rule) {
+        return rule.getDiagnosisScope() == CoverageDiagnosisScope.SPECIFIC_DIAGNOSIS;
+    }
+
     private int lineScore(CoveragePreApproval rule, boolean fromContract) {
         int targetScore = switch (rule.getTargetLevel()) {
             case ITEM -> 400;
@@ -648,6 +759,9 @@ public class CoverageContractResolutionService {
         }
         if (rule.getEncounterType() != null && rule.getEncounterType() != EncounterType.ALL) {
             targetScore += 5;
+        }
+        if (isForSpecificDiagnoses(rule)) {
+            targetScore += 30;
         }
         return targetScore + (fromContract ? 10 : 0);
     }
@@ -670,8 +784,8 @@ public class CoverageContractResolutionService {
                 preApproval.getSource(),
                 preApproval.getTargetLevel() == CoveragePreApprovalLevel.ITEM ? preApproval.getSourceId() : null,
                 false,
-                null,
-                List.of(),
+                CoverageDiagnosisSelection.first(preApproval.getDiagnosisIds()),
+                preApproval.getDiagnosisIds(),
                 preApproval.getValueType(),
                 preApproval.getLimitValue()
         );
@@ -1373,7 +1487,7 @@ public class CoverageContractResolutionService {
 
     private record MatchedPreApprovalReading(CoveragePreApprovalReadingVM reading, int score) {}
 
-    private record MatchedCoverage(CoverageContract contract, CoverageClass coverageClass) {}
+    private record MatchedCoverage(CoverageContract contract, CoverageClass coverageClass, CoverageClass defaultClass) {}
 
     private EncounterType parseEncounterType(String raw) {
         String normalized = normalize(raw);

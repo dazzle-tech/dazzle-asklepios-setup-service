@@ -1,6 +1,7 @@
 package com.dazzle.asklepios.repository;
 
 import com.dazzle.asklepios.domain.CoverageContract;
+import com.dazzle.asklepios.domain.enumeration.ApprovalCoverageCompany;
 import com.dazzle.asklepios.domain.enumeration.GuarantorType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -15,6 +16,11 @@ public interface CoverageContractRepository
     List<CoverageContract> findByInsurancePayerId(Long insurancePayerId);
 
     List<CoverageContract> findByInsurancePayerIdAndIsActiveTrue(Long insurancePayerId);
+
+    List<CoverageContract> findByInsurancePayerIdAndApprovalCoverageCompanyAndIsActiveTrue(
+            Long insurancePayerId,
+            ApprovalCoverageCompany approvalCoverageCompany
+    );
 
     List<CoverageContract> findByGuarantorTypeAndCompanyId(GuarantorType guarantorType, Long companyId);
 }

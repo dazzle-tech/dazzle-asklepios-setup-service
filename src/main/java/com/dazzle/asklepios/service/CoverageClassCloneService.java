@@ -27,12 +27,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Copies a coverage class into a new class of the same contract, with the rule tabs the user picks
  * (co-payment, coverages, coverage limit, cash limit, discount, exclusions, pre-approval) and their
- * details: limit readings and exclusions, and pre-approval items. Only active rules are copied.
+ * details: limit readings and exclusions, and pre-approval items. Only active rules are copied;
+ * a contract clone can also pick single rules of a tab.
  */
 @Service
 @Transactional
@@ -75,44 +79,98 @@ public class CoverageClassCloneService {
     public CoverageClassResponseVM cloneClass(Long sourceClassId, CoverageClassCloneVM vm) {
         LOG.debug("Clone coverage class sourceId={} payload={}", sourceClassId, vm);
         CoverageClass source = coverageClassService.getEntity(sourceClassId);
+        return copyClass(
+                source,
+                source.getCoverageContract().getId(),
+                vm.name(),
+                vm.sections(),
+                Boolean.TRUE.equals(vm.copyPolicyLink()),
+                false
+        );
+    }
+
+    /**
+     * Copies a class into the given contract (the same contract or another one) under the given
+     * name, with the chosen rule tabs. Used by class clone (never default, the source keeps that role)
+     * and by contract clone (keeps the default class).
+     */
+    public CoverageClassResponseVM copyClass(
+            CoverageClass source,
+            Long targetContractId,
+            String name,
+            Set<CoverageClassCloneSection> sections,
+            boolean copyPolicyLink,
+            boolean isDefault
+    ) {
+        Map<CoverageClassCloneSection, Set<Long>> everyRule = new EnumMap<>(CoverageClassCloneSection.class);
+        if (sections != null) {
+            sections.forEach(section -> everyRule.put(section, null));
+        }
+        return copyClass(source, targetContractId, name, everyRule, copyPolicyLink, isDefault);
+    }
+
+    /**
+     * Same as above, with the rules to copy for each tab: a null rule set copies every active rule
+     * of the tab. Ids that are not active rules of the source class and tab are ignored.
+     */
+    public CoverageClassResponseVM copyClass(
+            CoverageClass source,
+            Long targetContractId,
+            String name,
+            Map<CoverageClassCloneSection, Set<Long>> sections,
+            boolean copyPolicyLink,
+            boolean isDefault
+    ) {
         Long targetId = coverageClassService
-                .create(new CoverageClassSaveVM(source.getCoverageContract().getId(), vm.name(), true))
+                .create(new CoverageClassSaveVM(targetContractId, name, true, isDefault))
                 .id();
 
-        if (Boolean.TRUE.equals(vm.copyPolicyLink()) && source.getInsuranceCompanyPolicy() != null) {
+        if (copyPolicyLink && source.getInsuranceCompanyPolicy() != null) {
             coverageClassService.linkPolicy(targetId, source.getInsuranceCompanyPolicy().getId());
         }
 
         CoverageClass target = coverageClassService.getEntity(targetId);
         for (CoverageClassCloneSection section : CoverageClassCloneSection.values()) {
-            if (vm.includes(section)) {
-                copySection(section, source, target);
+            if (sections.containsKey(section)) {
+                copySection(section, sections.get(section), source, target);
             }
         }
 
         LOG.info(
-                "[COVERAGE_CLASS_CLONE] sourceId={} targetId={} sections={}",
-                sourceClassId,
+                "[COVERAGE_CLASS_CLONE] sourceId={} targetId={} targetContractId={} sections={}",
+                source.getId(),
                 targetId,
-                vm.sections()
+                targetContractId,
+                sections
         );
         return coverageClassService.get(targetId);
     }
 
-    private void copySection(CoverageClassCloneSection section, CoverageClass source, CoverageClass target) {
+    private void copySection(
+            CoverageClassCloneSection section,
+            Set<Long> ruleIds,
+            CoverageClass source,
+            CoverageClass target
+    ) {
         switch (section) {
-            case CO_PAYMENT -> copyCopayments(source, target);
-            case COVERAGE, COVERAGE_LIMIT, CASH_LIMIT -> copyTerms(section, source, target);
-            case DISCOUNT -> copyDiscounts(source, target);
-            case EXCLUSION -> copyExclusions(source, target);
-            case PRE_APPROVAL -> copyPreApprovals(source, target);
+            case CO_PAYMENT -> copyCopayments(ruleIds, source, target);
+            case COVERAGE, COVERAGE_LIMIT, CASH_LIMIT -> copyTerms(section, ruleIds, source, target);
+            case DISCOUNT -> copyDiscounts(ruleIds, source, target);
+            case EXCLUSION -> copyExclusions(ruleIds, source, target);
+            case PRE_APPROVAL -> copyPreApprovals(ruleIds, source, target);
         }
     }
 
-    private void copyCopayments(CoverageClass source, CoverageClass target) {
+    /** A null rule set picks every rule of the tab. */
+    private static boolean isPicked(Set<Long> ruleIds, Long ruleId) {
+        return ruleIds == null || ruleIds.contains(ruleId);
+    }
+
+    private void copyCopayments(Set<Long> ruleIds, CoverageClass source, CoverageClass target) {
         copaymentRepository.saveAll(
                 copaymentRepository.findByCoverageClass_IdAndIsActiveTrueOrderByLastModifiedDateDesc(source.getId())
                         .stream()
+                        .filter(copayment -> isPicked(ruleIds, copayment.getId()))
                         .map(copayment -> CoverageCopayment.builder()
                                 .coverageClass(target)
                                 .facilityId(copayment.getFacilityId())
@@ -127,8 +185,16 @@ public class CoverageClassCloneService {
         );
     }
 
-    private void copyTerms(CoverageClassCloneSection section, CoverageClass source, CoverageClass target) {
+    private void copyTerms(
+            CoverageClassCloneSection section,
+            Set<Long> ruleIds,
+            CoverageClass source,
+            CoverageClass target
+    ) {
         for (CoverageTerm term : termRepository.findByCoverageClass_IdAndTermTypeAndIsActiveTrue(source.getId(), section.termType())) {
+            if (!isPicked(ruleIds, term.getId())) {
+                continue;
+            }
             CoverageTerm copy = termRepository.save(CoverageTerm.builder()
                     .coverageClass(target)
                     .termType(term.getTermType())
@@ -186,10 +252,11 @@ public class CoverageClassCloneService {
         );
     }
 
-    private void copyDiscounts(CoverageClass source, CoverageClass target) {
+    private void copyDiscounts(Set<Long> ruleIds, CoverageClass source, CoverageClass target) {
         discountRepository.saveAll(
                 discountRepository.findByCoverageClass_IdAndIsActiveTrue(source.getId())
                         .stream()
+                        .filter(discount -> isPicked(ruleIds, discount.getId()))
                         .map(discount -> CoverageDiscount.builder()
                                 .coverageClass(target)
                                 .targetType(discount.getTargetType())
@@ -206,10 +273,11 @@ public class CoverageClassCloneService {
         );
     }
 
-    private void copyExclusions(CoverageClass source, CoverageClass target) {
+    private void copyExclusions(Set<Long> ruleIds, CoverageClass source, CoverageClass target) {
         exclusionRepository.saveAll(
                 exclusionRepository.findByCoverageClass_IdAndIsActiveTrue(source.getId())
                         .stream()
+                        .filter(exclusion -> isPicked(ruleIds, exclusion.getId()))
                         .map(exclusion -> CoverageExclusion.builder()
                                 .coverageClass(target)
                                 .exclusionType(exclusion.getExclusionType())
@@ -227,8 +295,11 @@ public class CoverageClassCloneService {
         );
     }
 
-    private void copyPreApprovals(CoverageClass source, CoverageClass target) {
+    private void copyPreApprovals(Set<Long> ruleIds, CoverageClass source, CoverageClass target) {
         for (CoveragePreApproval preApproval : preApprovalRepository.findByCoverageClass_IdAndIsActiveTrue(source.getId())) {
+            if (!isPicked(ruleIds, preApproval.getId())) {
+                continue;
+            }
             CoveragePreApproval copy = preApprovalRepository.save(CoveragePreApproval.builder()
                     .coverageClass(target)
                     .approvalScope(preApproval.getApprovalScope())
@@ -241,6 +312,8 @@ public class CoverageClassCloneService {
                     .source(preApproval.getSource())
                     .sourceId(preApproval.getSourceId())
                     .subcategoryKey(preApproval.getSubcategoryKey())
+                    .diagnosisScope(preApproval.getDiagnosisScope())
+                    .diagnosisIds(copyOf(preApproval.getDiagnosisIds()))
                     .isActive(true)
                     .build());
             copyPreApprovalItems(preApproval, copy);

@@ -12,5 +12,6 @@ public record CoverageClassUpdateVM(
         @NotBlank
         @Size(max = 100)
         String name,
-        Boolean isActive
+        Boolean isActive,
+        Boolean isDefault
 ) implements Serializable {}

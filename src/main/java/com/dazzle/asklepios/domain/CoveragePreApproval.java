@@ -1,11 +1,14 @@
 package com.dazzle.asklepios.domain;
 
 import com.dazzle.asklepios.domain.enumeration.CoverageApprovalScope;
+import com.dazzle.asklepios.domain.enumeration.CoverageDiagnosisScope;
 import com.dazzle.asklepios.domain.enumeration.CoveragePreApprovalLevel;
 import com.dazzle.asklepios.domain.enumeration.EncounterType;
 import com.dazzle.asklepios.domain.enumeration.biling.BillingItemTypes;
 import com.dazzle.asklepios.domain.enumeration.biling.InsuranceCoverageType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -15,6 +18,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -24,6 +28,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "coverage_pre_approval")
@@ -81,6 +87,22 @@ public class CoveragePreApproval extends AbstractAuditingEntity<Long> {
 
     @Column(name = "subcategory_key", length = 100)
     private String subcategoryKey;
+
+    @NotNull
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "diagnosis_scope", nullable = false, length = 30)
+    private CoverageDiagnosisScope diagnosisScope = CoverageDiagnosisScope.ALL_DIAGNOSIS;
+
+    @Builder.Default
+    @ElementCollection
+    @CollectionTable(
+            name = "coverage_pre_approval_diagnosis",
+            joinColumns = @JoinColumn(name = "coverage_pre_approval_id", nullable = false)
+    )
+    @Column(name = "diagnosis_id", nullable = false)
+    @OrderColumn(name = "sort_idx")
+    private List<Long> diagnosisIds = new ArrayList<>();
 
     @NotNull
     @Builder.Default
