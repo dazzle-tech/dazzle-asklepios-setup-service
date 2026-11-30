@@ -103,6 +103,10 @@ public class Facility extends AbstractAuditingEntity<Long> implements Serializab
     @JoinColumn(name = "default_rad_department_id")
     private Department defaultRadDepartment;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "default_tele_consultation_department_id")
+    private Department defaultTeleConsultationDepartment;
+
     @Column(name="approving-diagnostic-test-settle-payment")
     private Boolean approvingDiagnosticTestSettlePayment = false;
 

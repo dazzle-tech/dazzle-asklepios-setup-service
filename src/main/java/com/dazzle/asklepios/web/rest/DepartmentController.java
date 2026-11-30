@@ -248,6 +248,19 @@ public class DepartmentController {
         return ResponseEntity.ok(departmentResponseVM);
     }
 
+    @GetMapping("/department/facility/{facilityId}/active-teleconsultation/list")
+    public ResponseEntity<List<DepartmentResponseVM>> getActiveTeleconsultationDepartmentsByFacilityIdList(
+            @PathVariable Long facilityId
+    ) {
+        LOG.debug("REST list active teleconsultation Departments by facilityId={}", facilityId);
+        List<DepartmentResponseVM> departments = departmentService
+                .findActiveTeleconsultationByFacilityId(facilityId)
+                .stream()
+                .map(DepartmentResponseVM::ofEntity)
+                .toList();
+        return ResponseEntity.ok(departments);
+    }
+
     /**
      * Public read-only list of active departments for a facility (id + name only).
      * Used by unauthenticated patient-facing forms such as complaint submission.

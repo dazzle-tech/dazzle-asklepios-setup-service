@@ -95,7 +95,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_Success() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 1, AgeUnit.DAYS, 12, AgeUnit.YEARS,
                 List.of()
@@ -114,6 +114,7 @@ class DepartmentServiceTest {
         assertThat(result.getFromAgeUnit()).isEqualTo(AgeUnit.DAYS);
         assertThat(result.getToAge()).isEqualTo(12);
         assertThat(result.getToAgeUnit()).isEqualTo(AgeUnit.YEARS);
+        assertThat(result.getTeleconsultationEnabled()).isFalse();
         verify(departmentRepository).save(any(Department.class));
     }
 
@@ -121,7 +122,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_FacilityNotFound() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", 99L, DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 1, AgeUnit.DAYS, 12, AgeUnit.YEARS,
                 List.of()
@@ -138,7 +139,7 @@ class DepartmentServiceTest {
     void testUpdateDepartment_Success() {
         var vm = new DepartmentUpdateVM(
                 5000L, "Updated Name", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "NEW01", "111", "new@test.com", EncounterType.CLINIC, false, true, true,
+                true, "NEW01", "111", "new@test.com", EncounterType.CLINIC, false, true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 1, AgeUnit.DAYS, 12, AgeUnit.YEARS,
                 List.of()
@@ -161,7 +162,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_AgeSpecificRangeInvalidAcrossUnits() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 12, AgeUnit.YEARS, 1, AgeUnit.DAYS,
                 List.of()
@@ -177,7 +178,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_AgeSpecific_FromOnly_IsAllowed() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 1, AgeUnit.DAYS, null, null,
                 List.of()
@@ -199,7 +200,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_AgeSpecific_ToOnly_IsAllowed() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, null, null, 12, AgeUnit.YEARS,
                 List.of()
@@ -221,7 +222,7 @@ class DepartmentServiceTest {
     void testCreateDepartment_AgeSpecific_IncompleteFromPair_IsInvalid() {
         var vm = new DepartmentCreateVM(
                 "Cardiology", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true,
+                true, "CARD01", "123456", "email@test.com", EncounterType.CLINIC, true, "tester", true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 true, 1, null, null, null,
                 List.of()
@@ -243,7 +244,7 @@ class DepartmentServiceTest {
 
         var vm = new DepartmentUpdateVM(
                 department.getId(), "Updated Name", facility.getId(), DepartmentType.OUTPATIENT_CLINIC,
-                true, "NEW01", "111", "new@test.com", EncounterType.CLINIC, false, true, true,
+                true, "NEW01", "111", "new@test.com", EncounterType.CLINIC, false, true, true, false,
                 false, 1, 30, 0, 0, true, false, false, false,
                 false, null, null, null, null,
                 List.of()
@@ -303,15 +304,26 @@ class DepartmentServiceTest {
 
     @Test
     void testToggleIsActive() {
+        Facility linkedFacility = Facility.builder()
+                .id(2L)
+                .name("Facility Two")
+                .isActive(true)
+                .type(FacilityType.HOSPITAL)
+                .code("76439")
+                .defaultTeleConsultationDepartment(department)
+                .build();
         when(departmentRepository.findById(department.getId())).thenReturn(Optional.of(department));
         when(departmentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(facilityRepository.findByDefaultTeleConsultationDepartment_Id(department.getId()))
+                .thenReturn(List.of(linkedFacility));
 
         Optional<Department> toggled = departmentService.toggleIsActive(department.getId());
 
         assertThat(toggled).isPresent();
         assertThat(toggled.get().getIsActive()).isFalse();
+        assertThat(linkedFacility.getDefaultTeleConsultationDepartment()).isNull();
         verify(userDepartmentRepository).updateActiveByDepartmentId(department.getId(),false);
-
+        verify(facilityRepository).saveAll(List.of(linkedFacility));
     }
 
     @Test
