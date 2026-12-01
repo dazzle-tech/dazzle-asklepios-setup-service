@@ -108,7 +108,7 @@ public enum Screen {
     PURCHASE_ORDERS,
     GOODS_RECEIPT_NOTE,
 
-    // Telemedicine
+    // Teleconsultation
     TELE_CONSULTATIONS_REQUESTS,
 
     // Inpatient Care
