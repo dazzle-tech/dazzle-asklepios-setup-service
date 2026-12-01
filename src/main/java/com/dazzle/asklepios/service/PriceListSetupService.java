@@ -637,7 +637,7 @@ public class PriceListSetupService {
             BillingPricingResolutionRequest request
     ) {
         if (request.coverageType() != null) {
-            return request.coverageType();
+            return request.coverageType().pricingCoverage();
         }
         if (request.patientInsuranceId() != null || request.payerId() != null) {
             return BillingCoverageType.INSURANCE;
