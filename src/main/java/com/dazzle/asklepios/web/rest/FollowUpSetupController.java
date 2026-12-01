@@ -1,8 +1,10 @@
 package com.dazzle.asklepios.web.rest;
 
+import com.dazzle.asklepios.domain.enumeration.FollowUpRuleType;
 import com.dazzle.asklepios.domain.enumeration.biling.BillingType;
 import com.dazzle.asklepios.service.FollowUpSetupService;
 import com.dazzle.asklepios.web.rest.Helper.PaginationUtil;
+import com.dazzle.asklepios.web.rest.vm.followup.FollowUpRuleTypeVM;
 import com.dazzle.asklepios.web.rest.vm.followup.FollowUpSetupResponseVM;
 import com.dazzle.asklepios.web.rest.vm.followup.FollowUpSetupSaveVM;
 import jakarta.validation.Valid;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -61,6 +64,28 @@ public class FollowUpSetupController {
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(
                 ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return new ResponseEntity<>(page.getContent(), headers, HttpStatus.OK);
+    }
+
+    /** Rule catalog (types, options, default, insurance only) the setup screen renders. */
+    @GetMapping("/rule-types")
+    public ResponseEntity<List<FollowUpRuleTypeVM>> ruleTypes() {
+        return ResponseEntity.ok(Arrays.stream(FollowUpRuleType.values()).map(FollowUpRuleTypeVM::of).toList());
+    }
+
+    /**
+     * Used by the patient service when a follow up visit is booked / opened.
+     * 200 with the most specific active setup, or 204 when none applies (legacy follow up behaviour).
+     */
+    @GetMapping("/resolve")
+    public ResponseEntity<FollowUpSetupResponseVM> resolve(
+            @RequestParam BillingType billingType,
+            @RequestParam(required = false) Long payorId,
+            @RequestParam Long departmentId,
+            @RequestParam(required = false) Long serviceId
+    ) {
+        return service.resolve(billingType, payorId, departmentId, serviceId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{id}")

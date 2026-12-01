@@ -6,6 +6,7 @@ import com.dazzle.asklepios.domain.enumeration.biling.BillingType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 public record FollowUpSetupResponseVM(
         Long id,
@@ -21,13 +22,21 @@ public record FollowUpSetupResponseVM(
         BigDecimal discountValue,
         Integer maxFollowUps,
         Boolean isActive,
+        List<FollowUpRuleVM> rules,
+        List<FollowUpVisitTierVM> visitTiers,
         String createdBy,
         Instant createdDate,
         String lastModifiedBy,
         Instant lastModifiedDate
 ) {
     public static FollowUpSetupResponseVM of(
-            FollowUpSetup e, String payorName, String departmentName, String serviceName) {
+            FollowUpSetup e,
+            String payorName,
+            String departmentName,
+            String serviceName,
+            List<FollowUpRuleVM> rules,
+            List<FollowUpVisitTierVM> visitTiers
+    ) {
         return new FollowUpSetupResponseVM(
                 e.getId(),
                 e.getBillingType(),
@@ -42,6 +51,8 @@ public record FollowUpSetupResponseVM(
                 e.getDiscountValue(),
                 e.getMaxFollowUps(),
                 e.getIsActive(),
+                rules,
+                visitTiers,
                 e.getCreatedBy(),
                 e.getCreatedDate(),
                 e.getLastModifiedBy(),
