@@ -84,6 +84,7 @@ public enum Screen {
     PATIENT_REGISTRATION,
     FACILITY_PATIENTS,
     ENCOUNTER_STATUS_MANAGEMENT,
+    DIAGNOSTIC_WALK_IN,
     INFORMATION_DESK,
     FILES_MERGE,
     ENCOUNTERS_LIST,
@@ -107,7 +108,7 @@ public enum Screen {
     PURCHASE_ORDERS,
     GOODS_RECEIPT_NOTE,
 
-    // Telemedicine
+    // Teleconsultation
     TELE_CONSULTATIONS_REQUESTS,
 
     // Inpatient Care

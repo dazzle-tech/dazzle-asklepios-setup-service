@@ -5,5 +5,6 @@ public enum NotificationModule {
     PATIENT,
     ENCOUNTER,
     REFERRAL,
-    URGENT_CARE
+    URGENT_CARE,
+    TELECONSULTATION
 }

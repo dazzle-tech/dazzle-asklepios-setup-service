@@ -77,6 +77,13 @@ public class FacilityService {
         facility.setDefaultLabDepartment(defaultLabDepartment);
         Department defaultRadDepartment = vm.defaultRadDepartmentId()!=null? getDepartment(vm.defaultRadDepartmentId()):null;
         facility.setDefaultRadDepartment(defaultRadDepartment);
+        if (vm.defaultTeleConsultationDepartmentId() != null) {
+            throw new BadRequestAlertException(
+                    "department.notTeleconsultation",
+                    "Facility",
+                    "Default teleconsultation department can be set after the facility is created"
+            );
+        }
         facility.setApprovingDiagnosticTestSettlePayment(vm.approvingDiagnosticTestSettlePayment());
         facility.setCountry(resolveCountry(vm.countryId()));
         facility.setDistrict(resolveDistrict(vm.districtId(), vm.countryId()));
@@ -134,6 +141,9 @@ public class FacilityService {
                 else{
                     existing.setDefaultRadDepartment(null);
                 }
+                existing.setDefaultTeleConsultationDepartment(
+                        resolveTeleConsultationDepartment(vm.defaultTeleConsultationDepartmentId(), existing.getId())
+                );
 
                 existing.setCountry(resolveCountry(vm.countryId()));
                 existing.setDistrict(resolveDistrict(vm.districtId(), vm.countryId()));
@@ -269,6 +279,29 @@ public class FacilityService {
     private Department getDepartment(Long departmentId) {
         return departmentsRepository.findById(departmentId)
                 .orElseThrow(() -> new BadRequestAlertException("department.notfound", "Facility", "Department not found: " + departmentId));
+    }
+
+    private Department resolveTeleConsultationDepartment(Long departmentId, Long facilityId) {
+        if (departmentId == null) {
+            return null;
+        }
+        Department department = getDepartment(departmentId);
+        if (facilityId != null
+                && (department.getFacility() == null || !facilityId.equals(department.getFacility().getId()))) {
+            throw new BadRequestAlertException(
+                    "department.facilityMismatch",
+                    "Facility",
+                    "Default teleconsultation department must belong to this facility"
+            );
+        }
+        if (!Boolean.TRUE.equals(department.getIsActive()) || !Boolean.TRUE.equals(department.getTeleconsultationEnabled())) {
+            throw new BadRequestAlertException(
+                    "department.notTeleconsultation",
+                    "Facility",
+                    "Default teleconsultation department must be an active teleconsultation department"
+            );
+        }
+        return department;
     }
 
     private String normalizePhoneCountry(String phoneCountry) {

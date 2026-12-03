@@ -24,7 +24,8 @@ public record ProcedureResponseVM(
        Currency currency,
        BigDecimal price,
        Long billingRuleId,
-        List<String> relatedSurfaces
+        List<String> relatedSurfaces,
+        Boolean appliesToAllTeeth
 ) implements Serializable {
 
     public static ProcedureResponseVM ofEntity(Procedure procedure) {
@@ -45,7 +46,8 @@ public record ProcedureResponseVM(
                 procedure.getBillingRule() != null
                         ? procedure.getBillingRule().getId()
                         : null,
-                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces())
+                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces()),
+                Boolean.TRUE.equals(procedure.getAppliesToAllTeeth())
         );
     }
 }
