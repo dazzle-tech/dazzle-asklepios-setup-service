@@ -35,4 +35,5 @@ public enum NotificationCategory {
     TASK,
     PATIENT_COMPLAINT,
     TELECONSULTATION_REQUEST,
+    PATIENT_SATISFACTION_SURVEY
 }
