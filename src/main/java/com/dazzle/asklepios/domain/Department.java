@@ -86,11 +86,6 @@ public class Department extends AbstractAuditingEntity<Long> implements Serializ
     private Boolean hasNurseMedicalSheets = false;
 
     @NotNull
-    @Builder.Default
-    @Column(name = "teleconsultation_enabled", nullable = false)
-    private Boolean teleconsultationEnabled = false;
-
-    @NotNull
     @Column(name = "parallel_capacity_enabled", nullable = false)
     private Boolean parallelCapacityEnabled = false;
 

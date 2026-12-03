@@ -87,7 +87,6 @@ public class DepartmentService {
                 .isActive(departmentVM.isActive())
                 .hasMedicalSheets(departmentVM.hasMedicalSheets())
                 .hasNurseMedicalSheets(departmentVM.hasNurseMedicalSheets())
-                .teleconsultationEnabled(Boolean.TRUE.equals(departmentVM.teleconsultationEnabled()))
                 .parallelCapacityEnabled(departmentVM.parallelCapacityEnabled())
                 .parallelCapacityValue(departmentVM.parallelCapacityValue())
                 .defaultDurationMinutes(departmentVM.defaultDurationMinutes())
@@ -146,9 +145,6 @@ public class DepartmentService {
         if (departmentVM.hasNurseMedicalSheets() != null) {
             department.setHasNurseMedicalSheets(departmentVM.hasNurseMedicalSheets());
         }
-        if (departmentVM.teleconsultationEnabled() != null) {
-            department.setTeleconsultationEnabled(departmentVM.teleconsultationEnabled());
-        }
 
         if (departmentVM.parallelCapacityEnabled() != null) {
             department.setParallelCapacityEnabled(departmentVM.parallelCapacityEnabled());
@@ -190,24 +186,9 @@ public class DepartmentService {
         validateDepartment(department);
 
         Department updated = departmentRepository.save(department);
-        clearFacilityDefaultIfNotEligible(updated);
         LOG.debug("Updated department: {}", updated);
 
         return Optional.of(updated);
-    }
-
-    private void clearFacilityDefaultIfNotEligible(Department department) {
-        if (department.getId() == null) {
-            return;
-        }
-        if (!Boolean.TRUE.equals(department.getIsActive()) || !Boolean.TRUE.equals(department.getTeleconsultationEnabled())) {
-            List<Facility> facilities = facilityRepository.findByDefaultTeleConsultationDepartment_Id(department.getId());
-            if (facilities.isEmpty()) {
-                return;
-            }
-            facilities.forEach(facility -> facility.setDefaultTeleConsultationDepartment(null));
-            facilityRepository.saveAll(facilities);
-        }
     }
 
     private void validateDepartment(Department department) {
@@ -557,9 +538,7 @@ public class DepartmentService {
                     department.setIsActive(isActive);
                     userDepartmentRepository.updateActiveByDepartmentId(department.getId(), isActive);
 
-                    Department saved = departmentRepository.save(department);
-                    clearFacilityDefaultIfNotEligible(saved);
-                    return saved;
+                    return departmentRepository.save(department);
                 });
     }
 
@@ -567,12 +546,6 @@ public class DepartmentService {
     public List<Department> findActiveByFacilityId(Long facilityId) {
         LOG.debug("Request to get ACTIVE Departments by Facility facility_id={}", facilityId);
         return departmentRepository.findByFacilityIdAndIsActiveTrue(facilityId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Department> findActiveTeleconsultationByFacilityId(Long facilityId) {
-        LOG.debug("Request to get active teleconsultation Departments by Facility facility_id={}", facilityId);
-        return departmentRepository.findByFacilityIdAndIsActiveTrueAndTeleconsultationEnabledTrue(facilityId);
     }
 
     @Transactional(readOnly = true)

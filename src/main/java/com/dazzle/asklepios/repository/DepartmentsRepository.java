@@ -22,8 +22,6 @@ public interface DepartmentsRepository extends JpaRepository<Department, Long>, 
 
     List<Department> findByFacilityIdAndIsActiveTrue(Long facilityId);
 
-    List<Department> findByFacilityIdAndIsActiveTrueAndTeleconsultationEnabledTrue(Long facilityId);
-
     Page<Department> findByTypeAndAppointableTrueAndIsActiveTrueAndFacilityId(
             DepartmentType type,
             Long facilityId,

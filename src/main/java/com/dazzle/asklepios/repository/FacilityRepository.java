@@ -33,6 +33,4 @@ public interface FacilityRepository extends JpaRepository<Facility, Long>, JpaSp
               )
             """)
     Page<Facility> searchActive(@Param("search") String search, Pageable pageable);
-
-    List<Facility> findByDefaultTeleConsultationDepartment_Id(Long departmentId);
 }

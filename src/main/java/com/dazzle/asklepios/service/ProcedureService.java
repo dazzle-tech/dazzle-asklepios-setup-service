@@ -68,7 +68,6 @@ public class ProcedureService {
                 .preparationInstructions(incoming.getPreparationInstructions())
                 .recoveryNotes(incoming.getRecoveryNotes())
                 .relatedSurfaces(normalizeRelatedSurfaces(incoming.getRelatedSurfaces()))
-                .appliesToAllTeeth(appliesToAllTeeth(incoming.getCategoryType(), incoming.getAppliesToAllTeeth()))
                 .isActive(Boolean.TRUE.equals(incoming.getIsActive()))
                 .facility(refFacility(facilityId))
                 .currency(incoming.getCurrency())
@@ -102,11 +101,6 @@ public class ProcedureService {
                     "db.constraint"
             );
         }
-    }
-
-    /** Only a dental procedure can be for all teeth; a procedure of any other category never is. */
-    private static boolean appliesToAllTeeth(ProcedureCategory categoryType, Boolean appliesToAllTeeth) {
-        return categoryType == ProcedureCategory.DENTAL_PROCEDURE && Boolean.TRUE.equals(appliesToAllTeeth);
     }
 
     private List<String> normalizeRelatedSurfaces(List<String> relatedSurfaces) {
@@ -159,11 +153,6 @@ public class ProcedureService {
         if (incoming.getRelatedSurfaces() != null) {
             existing.setRelatedSurfaces(normalizeRelatedSurfaces(incoming.getRelatedSurfaces()));
         }
-        // Omitted (null) keeps the configured tooth scope; it is cleared when the procedure is no longer dental.
-        existing.setAppliesToAllTeeth(appliesToAllTeeth(
-                incoming.getCategoryType(),
-                incoming.getAppliesToAllTeeth() != null ? incoming.getAppliesToAllTeeth() : existing.getAppliesToAllTeeth()
-        ));
         existing.setIsActive(incoming.getIsActive());
         existing.setFacility(refFacility(facilityId));
         existing.setCurrency(incoming.getCurrency());

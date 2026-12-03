@@ -68,7 +68,6 @@ public class ProcedureController {
                 .preparationInstructions(vm.preparationInstructions())
                 .recoveryNotes(vm.recoveryNotes())
                 .relatedSurfaces(vm.relatedSurfaces())
-                .appliesToAllTeeth(vm.appliesToAllTeeth())
                 .price(vm.price())
                 .currency(vm.currency())
                 .isActive(Boolean.TRUE.equals(vm.isActive()))
@@ -106,7 +105,6 @@ public class ProcedureController {
         patch.setPreparationInstructions(vm.preparationInstructions());
         patch.setRecoveryNotes(vm.recoveryNotes());
         patch.setRelatedSurfaces(vm.relatedSurfaces());
-        patch.setAppliesToAllTeeth(vm.appliesToAllTeeth());
         patch.setIsActive(vm.isActive());
         patch.setLastModifiedBy(vm.lastModifiedBy());
         patch.setPrice(vm.price());

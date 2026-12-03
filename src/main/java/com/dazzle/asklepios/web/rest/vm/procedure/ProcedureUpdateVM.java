@@ -30,8 +30,7 @@ public record ProcedureUpdateVM(
         @NotNull Boolean isActive,
         String lastModifiedBy,
         Long billingRuleId,
-        List<String> relatedSurfaces,
-        Boolean appliesToAllTeeth
+        List<String> relatedSurfaces
 ) implements Serializable {
 
     public static ProcedureUpdateVM ofEntity(Procedure procedure) {
@@ -52,8 +51,7 @@ public record ProcedureUpdateVM(
                 procedure.getBillingRule() != null
                         ? procedure.getBillingRule().getId()
                         : null,
-                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces()),
-                procedure.getAppliesToAllTeeth()
+                procedure.getRelatedSurfaces() == null ? List.of() : List.copyOf(procedure.getRelatedSurfaces())
         );
     }
 }
